@@ -1,26 +1,28 @@
 /* Foco Semanal — protótipo */
 .fs-root {
-  --bg: #f8f9fb;
+  --bg: #f2f2f7;
   --surface: #ffffff;
-  --text: #171923;
-  --muted: #6b7280;
-  --border: #e5e7eb;
+  --text: #000000;
+  --muted: rgba(60, 60, 67, 0.6);
+  --border: rgba(60, 60, 67, 0.29);
   --fs-purple: #6355a5;
   --fs-purple-soft: #ebe8ff;
-  --fs-ink: #171923;
+  --fs-ink: #000000;
   --fs-on-accent: #fff;
-  --fs-line: #e5e7eb;
-  --fs-press: rgba(23, 25, 35, 0.06);
+  --fs-line: rgba(60, 60, 67, 0.29);
+  --fs-press: rgba(60, 60, 67, 0.12);
   --fs-timer-bg: var(--surface);
-  --fs-card-shadow: 0 8px 28px rgba(23, 25, 35, 0.12);
-  --fs-nav-h: 56px;
+  --fs-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.12);
+  --fs-nav-h: 49px;
   --fs-runbar-h: 56px;
   --fs-sidebar-w: 240px;
-  --app-gutter: 20px;
+  --app-gutter: 16px;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
-  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 body.fs-root {
@@ -28,35 +30,41 @@ body.fs-root {
 }
 
 :root[data-theme="dark"] .fs-root {
-  --bg: #111318;
-  --surface: #1b1e25;
-  --text: #f4f4f5;
-  --muted: #a1a1aa;
-  --border: #2d313a;
+  --bg: #000000;
+  --surface: #1c1c1e;
+  --text: #ffffff;
+  --muted: rgba(235, 235, 245, 0.6);
+  --border: rgba(84, 84, 88, 0.65);
   --fs-purple: #a99af5;
   --fs-purple-soft: rgba(169, 154, 245, 0.16);
-  --fs-ink: #f4f4f5;
-  --fs-on-accent: #171923;
-  --fs-line: #2d313a;
-  --fs-press: rgba(244, 244, 245, 0.06);
+  --fs-ink: #ffffff;
+  --fs-on-accent: #000000;
+  --fs-line: rgba(84, 84, 88, 0.65);
+  --fs-press: rgba(255, 255, 255, 0.12);
   --fs-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] .fs-root {
-    --bg: #111318;
-    --surface: #1b1e25;
-    --text: #f4f4f5;
-    --muted: #a1a1aa;
-    --border: #2d313a;
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --text: #ffffff;
+    --muted: rgba(235, 235, 245, 0.6);
+    --border: rgba(84, 84, 88, 0.65);
     --fs-purple: #a99af5;
     --fs-purple-soft: rgba(169, 154, 245, 0.16);
-    --fs-ink: #f4f4f5;
-    --fs-on-accent: #171923;
-    --fs-line: #2d313a;
-    --fs-press: rgba(244, 244, 245, 0.06);
+    --fs-ink: #ffffff;
+    --fs-on-accent: #000000;
+    --fs-line: rgba(84, 84, 88, 0.65);
+    --fs-press: rgba(255, 255, 255, 0.12);
     --fs-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
   }
+}
+
+.fs-root input:not(.fs-timer-digits),
+.fs-root select,
+.fs-root textarea {
+  font-size: 16px;
 }
 
 .fs-sr-only {
@@ -1232,6 +1240,10 @@ body.fs-root {
 
 /* Desktop */
 @media (min-width: 900px) {
+  .fs-root {
+    --app-gutter: 20px;
+  }
+
   .fs-sidebar {
     display: flex;
   }
@@ -1647,14 +1659,16 @@ body.fs-root {
 }
 
 .fs-root .fs-topbar__title {
-  font-size: 1.75rem;
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
 }
 
 .fs-root .fs-topbar__subtitle {
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .fs-root .fs-nav__btn {
@@ -1672,7 +1686,7 @@ body.fs-root {
 .fs-root .fs-nav__btn.is-active,
 .fs-root .fs-nav__btn.is-active svg {
   background: transparent;
-  color: var(--fs-ink);
+  color: var(--fs-purple);
   font-weight: 600;
   opacity: 1;
 }
@@ -1689,21 +1703,33 @@ body.fs-root {
 }
 
 .fs-root .fs-bottom-nav__btn {
-  gap: 2px;
+  gap: 1px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 500;
   letter-spacing: 0.01em;
 }
 
 .fs-root .fs-bottom-nav__btn svg {
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
 }
 
 .fs-root .fs-bottom-nav__btn.is-active {
-  color: var(--fs-ink);
-  font-weight: 600;
+  color: var(--fs-purple);
+  font-weight: 500;
+}
+
+.fs-root .fs-bottom-nav__btn.is-active svg {
+  stroke-width: 2;
+}
+
+.fs-root .fs-bottom-nav__btn.is-active .fs-tab-icon__shape {
+  fill: currentColor;
+}
+
+.fs-root .fs-bottom-nav__btn.is-active .fs-tab-icon__mark {
+  stroke: var(--bg);
 }
 
 .fs-root .fs-timer-card {
@@ -1749,8 +1775,9 @@ body.fs-root {
 
 .fs-root .fs-timer-edit-hint {
   text-align: left;
-  font-size: 0.8125rem;
-  color: var(--fs-ink);
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--fs-purple);
 }
 
 .fs-root .fs-timer-edit-hint:active {
@@ -1762,14 +1789,14 @@ body.fs-root {
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  margin: 8px 4px 0;
+  margin: 4px 16px 0;
   padding: 8px 0;
   border: none;
   background: transparent;
-  color: var(--fs-ink);
+  color: var(--fs-purple);
   font: inherit;
-  font-size: 1.0625rem;
-  font-weight: 500;
+  font-size: 17px;
+  font-weight: 400;
   cursor: pointer;
 }
 
@@ -1799,16 +1826,19 @@ body.fs-root {
 }
 
 .fs-root .fs-panel-title {
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 400;
   letter-spacing: 0;
   text-transform: none;
-  margin: 8px 4px;
+  color: var(--muted);
+  margin: 22px 16px 6px;
 }
 
-.fs-root .fs-group {
+.fs-root .fs-group,
+.fs-root .fs-settings-list,
+.fs-root .fs-settings-act-list {
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
 }
 
@@ -1817,15 +1847,27 @@ body.fs-root {
 }
 
 .fs-root .fs-act-item {
+  position: relative;
   gap: 0;
   margin: 0;
   padding: 0 4px 0 0;
-  border-bottom: 0.5px solid var(--fs-line);
+  border-bottom: none;
   transition: background 150ms ease;
 }
 
-.fs-root .fs-act-item:last-child {
-  border-bottom: none;
+.fs-root .fs-act-item::after {
+  content: "";
+  position: absolute;
+  left: 60px;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  background: var(--fs-line);
+  pointer-events: none;
+}
+
+.fs-root .fs-act-item:last-child::after {
+  display: none;
 }
 
 .fs-root .fs-act-item:active {
@@ -1890,7 +1932,7 @@ body.fs-root {
 
 .fs-root .fs-act-name,
 .fs-root .fs-hist-row__name {
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .fs-root .fs-act-dot {
@@ -1909,9 +1951,9 @@ body.fs-root {
 .fs-root .fs-btn-ghost,
 .fs-root .fs-text-btn,
 .fs-root .fs-back-link {
-  color: var(--fs-ink);
-  font-weight: 600;
-  font-size: 1.0625rem;
+  color: var(--fs-purple);
+  font-weight: 400;
+  font-size: 17px;
 }
 
 .fs-root .fs-back-link {
@@ -1936,7 +1978,7 @@ body.fs-root {
 }
 
 .fs-root .fs-week-nav__btn {
-  color: var(--fs-ink);
+  color: var(--fs-purple);
 }
 
 .fs-root .fs-history-this-week {
@@ -1971,20 +2013,32 @@ body.fs-root {
   padding: 8px 0;
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: var(--fs-purple);
   font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 400;
   cursor: pointer;
 }
 
 .fs-root .fs-hist-row {
-  border-bottom: 0.5px solid var(--fs-line);
+  position: relative;
+  border-bottom: none;
   transition: background 150ms ease;
 }
 
-.fs-root .fs-hist-row:last-child {
-  border-bottom: none;
+.fs-root .fs-hist-row::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  background: var(--fs-line);
+  pointer-events: none;
+}
+
+.fs-root .fs-hist-row:last-child::after {
+  display: none;
 }
 
 .fs-root .fs-hist-row:active {
@@ -1999,16 +2053,28 @@ body.fs-root {
 .fs-root .fs-settings-list,
 .fs-root .fs-settings-act-list {
   background: var(--surface);
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .fs-root .fs-settings-item button {
-  min-height: 52px;
-  padding: 14px 16px;
-  border-bottom: 0.5px solid var(--fs-line);
-  font-size: 1.0625rem;
-  font-weight: 500;
+  position: relative;
+  min-height: 44px;
+  padding: 12px 16px;
+  border-bottom: none;
+  font-size: 17px;
+  font-weight: 400;
   transition: background 150ms ease;
+}
+
+.fs-root .fs-settings-item button::after {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 0;
+  bottom: 0;
+  height: 0.5px;
+  background: var(--fs-line);
+  pointer-events: none;
 }
 
 .fs-root .fs-settings-item button:active,
@@ -2033,6 +2099,10 @@ body.fs-root {
 .fs-root .fs-settings-act-list li:last-child,
 .fs-root .fs-settings-item:last-child button {
   border-bottom: none;
+}
+
+.fs-root .fs-settings-item:last-child button::after {
+  display: none;
 }
 
 .fs-root .fs-settings-act-list button {
@@ -2118,9 +2188,10 @@ body.fs-root {
   padding: 8px 4px;
   border: none;
   background: transparent;
-  color: var(--fs-ink);
+  color: var(--fs-purple);
   font: inherit;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 400;
   cursor: pointer;
 }
 

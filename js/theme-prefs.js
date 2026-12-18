@@ -7,6 +7,11 @@ export function applyTheme(mode) {
   if (resolved === 'dark') root.style.colorScheme = 'dark';
   else if (resolved === 'light') root.style.colorScheme = 'light';
   else root.style.colorScheme = 'light dark';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    const dark = resolved === 'dark' || (resolved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    meta.setAttribute('content', dark ? '#000000' : '#F2F2F7');
+  }
   syncToggle();
 }
 

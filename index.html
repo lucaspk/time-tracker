@@ -3,11 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#F8F9FB" />
+  <meta name="theme-color" content="#F2F2F7" />
   <title>Foco Semanal — protótipo</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/time-tracker.css" />
   <script>
@@ -20,7 +17,7 @@
       document.documentElement.setAttribute('data-theme', t);
       var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', dark ? '#111318' : '#F8F9FB');
+      if (meta) meta.setAttribute('content', dark ? '#000000' : '#F2F2F7');
     })();
   </script>
 </head>
@@ -190,15 +187,15 @@
 
       <nav class="fs-bottom-nav" aria-label="Navegação">
         <button type="button" class="fs-bottom-nav__btn is-active" data-nav="timer">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="13" r="8"/><path d="M12 9v5l3 2"/></svg>
+          <svg class="fs-tab-icon" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="fs-tab-icon__shape" cx="12" cy="13" r="7.5"/><path class="fs-tab-icon__mark" d="M12 9.25V13l2.6 1.6"/></svg>
           Cronômetros
         </button>
         <button type="button" class="fs-bottom-nav__btn" data-nav="history">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 19V5M4 19h16"/><path d="M8 15l3.5-6 3.5 4 5-8"/></svg>
+          <svg class="fs-tab-icon" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="M8 15l3.5-6 3.5 4 5-8"/></svg>
           Histórico
         </button>
         <button type="button" class="fs-bottom-nav__btn" data-nav="settings">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="3"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <svg class="fs-tab-icon" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle class="fs-tab-icon__shape" cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M3 12h2.2M18.8 12H21M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
           Ajustes
         </button>
       </nav>
