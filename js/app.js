@@ -1,6 +1,15 @@
 import { now } from './clock.js';
 import { recordTotalSeconds, formatHms as fmt, parseHmsInput, parseHmsString } from './time-math.js';
-import { formatWeekRange as weekLabel, sundaysInYear } from './weeks.js';
+import {
+  formatWeekRange as weekLabel,
+  formatWeekTitle,
+  formatWeekDates,
+  sundaysInYear,
+  nextWeekStart,
+  prevWeekStart,
+  weekYear,
+  firstSundayOfYear,
+} from './weeks.js';
 import {
   load,
   save,
@@ -45,6 +54,18 @@ let persistError = null;
 let tickTimer = null;
 let boundaryTimer = null;
 let digitsEditing = false;
+let historyPickerOpen = false;
+
+const HISTORY_YEAR_MIN = 2026;
+const HISTORY_YEAR_MAX = 2060;
+const ICON_PLAY =
+  '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const ICON_PAUSE =
+  '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const ICON_PLAY_SM =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+const ICON_PAUSE_SM =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -114,6 +135,7 @@ function startTimers() {
     if (runningActivityId(state)) {
       renderTimerDigits();
       renderActivityList();
+      renderRunningBar();
     }
   }, 250);
   boundaryTimer = setInterval(() => {
@@ -241,12 +263,31 @@ $('#adjust-confirm')?.addEventListener('click', () => {
 /* ——— Ações ——— */
 $('#btn-new-activity')?.addEventListener('click', () => openNameModal('create'));
 $('#btn-new-activity-empty')?.addEventListener('click', () => openNameModal('create'));
-$('#btn-play')?.addEventListener('click', () => {
-  const id = state.preferences.selectedActivityId;
+function playActivity(id) {
   if (!id) return;
   togglePlay(state, id);
   render();
   persist();
+}
+
+$('#btn-play')?.addEventListener('click', () => {
+  playActivity(state.preferences.selectedActivityId);
+});
+
+$('#running-bar-pause')?.addEventListener('click', () => {
+  const id = runningActivityId(state);
+  if (!id) return;
+  togglePlay(state, id);
+  render();
+  persist();
+});
+
+$('#running-bar-select')?.addEventListener('click', () => {
+  const id = runningActivityId(state);
+  if (!id) return;
+  state.preferences.view = 'timer';
+  state.preferences.settingsSub = null;
+  selectActivity(id);
 });
 
 function selectActivity(id) {
@@ -255,9 +296,21 @@ function selectActivity(id) {
   persist();
 }
 
+function closeActivityMenu() {
+  const menu = $('#fs-act-menu');
+  if (!menu) return;
+  menu.classList.remove('is-open');
+  menu.hidden = true;
+}
+
 function openActivityMenu(id, anchor) {
   const act = findActivity(state, id);
   if (!act) return;
+  const menu = $('#fs-act-menu');
+  if (!menu.hidden && menu.dataset.activityId === id) {
+    closeActivityMenu();
+    return;
+  }
   const running = isRunning(state, id);
   const items = [
     { label: 'Renomear', action: () => openNameModal('rename', id, act.name) },
@@ -285,7 +338,6 @@ function openActivityMenu(id, anchor) {
     },
   ];
   if (running) items.unshift({ label: 'Em execução', action: () => {}, disabled: true });
-  const menu = $('#fs-act-menu');
   menu.innerHTML = items
     .map(
       (it, i) =>
@@ -294,27 +346,37 @@ function openActivityMenu(id, anchor) {
     .join('');
   menu.dataset.activityId = id;
   menu._actions = items;
+  menu.hidden = false;
+  menu.classList.add('is-open');
   if (anchor) {
     const r = anchor.getBoundingClientRect();
-    menu.style.top = `${r.bottom + 4}px`;
-    menu.style.left = `${Math.min(r.left, window.innerWidth - 200)}px`;
+    const menuWidth = menu.offsetWidth || 180;
+    const menuHeight = menu.offsetHeight || 160;
+    const left = Math.max(8, Math.min(r.right - menuWidth, window.innerWidth - menuWidth - 8));
+    const below = r.bottom + 4;
+    const top = below + menuHeight > window.innerHeight - 8 ? Math.max(8, r.top - menuHeight - 4) : below;
+    menu.style.top = `${top}px`;
+    menu.style.left = `${left}px`;
   }
-  menu.classList.add('is-open');
-  menu.hidden = false;
 }
 
 $('#fs-act-menu')?.addEventListener('click', e => {
   const btn = e.target.closest('button[data-i]');
-  if (!btn) return;
+  if (!btn || btn.disabled) return;
   const items = $('#fs-act-menu')._actions;
-  items[+btn.dataset.i]?.action();
-  $('#fs-act-menu').classList.remove('is-open');
+  const action = items[+btn.dataset.i]?.action;
+  closeActivityMenu();
+  action?.();
 });
 
 document.addEventListener('click', e => {
   if (!e.target.closest('.fs-act-more') && !e.target.closest('#fs-act-menu')) {
-    $('#fs-act-menu')?.classList.remove('is-open');
+    closeActivityMenu();
   }
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeActivityMenu();
 });
 
 /* Nav */
@@ -330,6 +392,23 @@ $('#settings-back')?.addEventListener('click', () => {
   persist();
 });
 
+function historyWeekBounds() {
+  const first = firstSundayOfYear(HISTORY_YEAR_MIN);
+  const lastWeeks = sundaysInYear(HISTORY_YEAR_MAX);
+  return { first, last: lastWeeks[lastWeeks.length - 1] };
+}
+
+function setHistoryWeek(weekStart) {
+  const { first, last } = historyWeekBounds();
+  if (weekStart < first || weekStart > last) return;
+  state.preferences.historyWeekStart = weekStart;
+  state.preferences.historyYear = weekYear(weekStart);
+  historyPickerOpen = false;
+  reconcile(state, now());
+  render();
+  persist();
+}
+
 $('#hist-year')?.addEventListener('change', e => {
   state.preferences.historyYear = +e.target.value;
   const weeks = sundaysInYear(state.preferences.historyYear);
@@ -341,11 +420,25 @@ $('#hist-year')?.addEventListener('change', e => {
   persist();
 });
 
+$('#hist-prev')?.addEventListener('click', () => {
+  setHistoryWeek(prevWeekStart(state.preferences.historyWeekStart));
+});
+
+$('#hist-next')?.addEventListener('click', () => {
+  setHistoryWeek(nextWeekStart(state.preferences.historyWeekStart));
+});
+
+$('#hist-this-week')?.addEventListener('click', () => {
+  setHistoryWeek(currentWeekStart());
+});
+
+$('#hist-week-jump')?.addEventListener('click', () => {
+  historyPickerOpen = !historyPickerOpen;
+  renderHistory();
+});
+
 $('#hist-week')?.addEventListener('change', e => {
-  state.preferences.historyWeekStart = e.target.value;
-  reconcile(state, now());
-  render();
-  persist();
+  setHistoryWeek(e.target.value);
 });
 
 $('#hist-activity')?.addEventListener('change', e => {
@@ -398,10 +491,24 @@ function renderNav() {
   $$('[data-nav]').forEach(btn => btn.classList.toggle('is-active', btn.dataset.nav === state.preferences.view));
 }
 
-function renderWeekBar() {
-  const ws = currentWeekStart();
-  const el = $('#week-label');
-  if (el) el.textContent = weekLabel(ws);
+function renderTopbar() {
+  const title = $('#top-title');
+  const subtitle = $('#top-subtitle');
+  if (!title) return;
+  const view = state.preferences.view;
+  if (view === 'timer') {
+    const ws = currentWeekStart();
+    title.textContent = formatWeekTitle(ws);
+    if (subtitle) subtitle.textContent = formatWeekDates(ws);
+    return;
+  }
+  if (view === 'history') {
+    title.textContent = 'Histórico';
+    if (subtitle) subtitle.textContent = '';
+    return;
+  }
+  title.textContent = 'Configurações';
+  if (subtitle) subtitle.textContent = '';
 }
 
 function timerDigitsEditable() {
@@ -427,6 +534,8 @@ function beginDigitsEdit() {
   input.value = fmt(total);
   p.hidden = true;
   input.hidden = false;
+  const hint = $('#timer-edit-hint');
+  if (hint) hint.hidden = true;
   input.focus();
   input.select();
 }
@@ -510,6 +619,8 @@ function renderTimerDigits() {
   const act = id ? findActivity(state, id) : null;
   const el = $('#timer-digits');
   const label = $('#timer-activity-name');
+  const status = $('#timer-status');
+  const hint = $('#timer-edit-hint');
   const editable = timerDigitsEditable();
   if (!act) {
     if (el) {
@@ -518,6 +629,8 @@ function renderTimerDigits() {
       el.tabIndex = -1;
     }
     if (label) label.textContent = 'Nenhuma atividade';
+    if (status) status.hidden = true;
+    if (hint) hint.hidden = true;
     return;
   }
   const total = activityWeekTotal(state, act.id, currentWeekStart());
@@ -536,20 +649,30 @@ function renderTimerDigits() {
 
   const playBtn = $('#btn-play');
   const running = isRunning(state, act.id);
-  const anyRunning = runningActivityId(state);
-  const otherRunning = anyRunning && anyRunning !== act.id;
-  $('#timer-running-hint').hidden = !otherRunning;
-  if (otherRunning) {
-    const runAct = findActivity(state, anyRunning);
-    $('#timer-running-hint').textContent = `Em execução: ${runAct?.name ?? '—'}`;
-  }
+  if (status) status.hidden = !running;
+  if (hint) hint.hidden = !editable || digitsEditing;
 
   if (playBtn) {
-    playBtn.setAttribute('aria-label', running ? 'Pausar' : anyRunning ? 'Iniciar' : 'Iniciar');
-    playBtn.innerHTML = running
-      ? '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
-      : '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    playBtn.setAttribute('aria-label', running ? 'Pausar' : 'Iniciar');
+    playBtn.classList.toggle('fs-round-btn--primary', !running);
+    playBtn.classList.toggle('fs-round-btn--pause', running);
+    playBtn.innerHTML = running ? ICON_PAUSE : ICON_PLAY;
   }
+}
+
+function renderRunningBar() {
+  const bar = $('#fs-running-bar');
+  const app = $('#fs-app');
+  const id = runningActivityId(state);
+  const act = id ? findActivity(state, id) : null;
+  const visible = !!act;
+  if (bar) bar.hidden = !visible;
+  app?.classList.toggle('has-running', visible);
+  if (!visible) return;
+  const name = $('#running-bar-name');
+  const time = $('#running-bar-time');
+  if (name) name.textContent = act.name;
+  if (time) time.textContent = fmt(activityWeekTotal(state, act.id, currentWeekStart()));
 }
 
 function renderActivityList() {
@@ -562,6 +685,17 @@ function renderActivityList() {
   if (content) content.hidden = !hasActivities;
   if (!list) return;
   const ws = currentWeekStart();
+  const signature = acts
+    .map(act => `${act.id}:${act.name}:${act.id === state.preferences.selectedActivityId}:${isRunning(state, act.id)}`)
+    .join('|');
+  if (list.dataset.sig === signature) {
+    acts.forEach(act => {
+      const timeEl = list.querySelector(`[data-id="${act.id}"] .fs-act-time`);
+      if (timeEl) timeEl.textContent = fmt(activityWeekTotal(state, act.id, ws));
+    });
+    return;
+  }
+  list.dataset.sig = signature;
   list.innerHTML = acts
     .map(act => {
       const sel = act.id === state.preferences.selectedActivityId;
@@ -571,6 +705,7 @@ function renderActivityList() {
           <span class="fs-act-body"><span class="fs-act-name">${escapeHtml(act.name)}</span>${run ? '<span class="fs-act-badge">Rodando</span>' : ''}</span>
           <span class="fs-act-time">${fmt(activityWeekTotal(state, act.id, ws))}</span>
         </button>
+        <button type="button" class="fs-act-play ${run ? 'is-running' : ''}" data-play="${act.id}" aria-label="${run ? 'Pausar' : 'Iniciar'} ${escapeHtml(act.name)}">${run ? ICON_PAUSE_SM : ICON_PLAY_SM}</button>
         <button type="button" class="fs-icon-btn fs-act-more" data-menu="${act.id}" aria-label="Mais ações">⋯</button>
       </li>`;
     })
@@ -578,6 +713,12 @@ function renderActivityList() {
 
   list.querySelectorAll('.fs-act-main').forEach(btn => {
     btn.addEventListener('click', () => selectActivity(btn.dataset.id));
+  });
+  list.querySelectorAll('[data-play]').forEach(btn => {
+    btn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      playActivity(btn.dataset.play);
+    });
   });
   list.querySelectorAll('[data-menu]').forEach(btn => {
     btn.addEventListener('click', ev => {
@@ -594,7 +735,7 @@ function renderHistory() {
   if (!yearSel) return;
 
   const years = [];
-  for (let y = 2026; y <= 2060; y++) years.push(y);
+  for (let y = HISTORY_YEAR_MIN; y <= HISTORY_YEAR_MAX; y++) years.push(y);
   yearSel.innerHTML = years.map(y => `<option value="${y}" ${y === state.preferences.historyYear ? 'selected' : ''}>${y}</option>`).join('');
 
   const weeks = sundaysInYear(state.preferences.historyYear);
@@ -608,6 +749,22 @@ function renderHistory() {
     .join('');
 
   const histWeek = state.preferences.historyWeekStart;
+  const { first, last } = historyWeekBounds();
+  const titleEl = $('#hist-week-title');
+  const datesEl = $('#hist-week-dates');
+  if (titleEl) titleEl.textContent = formatWeekTitle(histWeek);
+  if (datesEl) datesEl.textContent = formatWeekDates(histWeek);
+  const prevBtn = $('#hist-prev');
+  const nextBtn = $('#hist-next');
+  if (prevBtn) prevBtn.disabled = histWeek <= first;
+  if (nextBtn) nextBtn.disabled = histWeek >= last;
+  const thisWeekBtn = $('#hist-this-week');
+  if (thisWeekBtn) thisWeekBtn.hidden = histWeek === currentWeekStart();
+  const picker = $('#hist-week-picker');
+  const jumpBtn = $('#hist-week-jump');
+  if (picker) picker.hidden = !historyPickerOpen;
+  if (jumpBtn) jumpBtn.setAttribute('aria-expanded', historyPickerOpen ? 'true' : 'false');
+
   const records = state.weeklyRecords.filter(r => r.weekStart === histWeek);
   const allActs = state.activities;
 
@@ -631,37 +788,25 @@ function renderHistory() {
   rows.sort((a, b) => a.act.name.localeCompare(b.act.name, 'pt-BR'));
 
   const sum = rows.reduce((n, r) => n + r.total, 0);
-  $('#hist-total').textContent = fmt(sum);
+  const totalEl = $('#hist-total');
+  if (totalEl) totalEl.textContent = fmt(sum);
 
-  const tbody = $('#hist-table-body');
   const mobileList = $('#hist-list');
   const empty = $('#hist-empty');
   if (empty) empty.hidden = rows.length > 0;
-  const rowHtml = row =>
-    `<span class="fs-hist-row__name">${escapeHtml(row.act.name)}</span><span class="fs-hist-row__time fs-num">${fmt(row.total)}</span>`;
   if (mobileList) {
     mobileList.hidden = rows.length === 0;
     mobileList.innerHTML = rows
       .map(
         r => `<li class="fs-hist-row">
-          <div class="fs-hist-row__text">${rowHtml(r)}</div>
-          <button type="button" class="fs-hist-row__fix" data-adjust="${r.rec.id}">Corrigir</button>
+          <button type="button" class="fs-hist-row__btn" data-adjust="${r.rec.id}" aria-label="Corrigir ${escapeHtml(r.act.name)}">
+            <span class="fs-hist-row__name">${escapeHtml(r.act.name)}</span>
+            <span class="fs-hist-row__time fs-num">${fmt(r.total)}</span>
+          </button>
         </li>`
       )
       .join('');
     wireAdjustButtons(mobileList);
-  }
-  if (tbody) {
-    tbody.innerHTML = rows
-      .map(
-        r => `<tr>
-          <td>${escapeHtml(r.act.name)}</td>
-          <td class="fs-num">${fmt(r.total)}</td>
-          <td><button type="button" class="fs-link-btn" data-adjust="${r.rec.id}">Corrigir</button></td>
-        </tr>`
-      )
-      .join('');
-    wireAdjustButtons(tbody);
   }
 }
 
@@ -766,7 +911,7 @@ function renderDevPanel() {
 
 function render() {
   renderNav();
-  renderWeekBar();
+  renderTopbar();
   $$('.fs-view').forEach(v => v.classList.remove('is-active'));
   $(`#view-${state.preferences.view}`)?.classList.add('is-active');
 
@@ -776,6 +921,7 @@ function render() {
   }
   if (state.preferences.view === 'history') renderHistory();
   if (state.preferences.view === 'settings') renderSettings();
+  renderRunningBar();
   renderDevPanel();
 
   $('#fs-app')?.classList.add('is-visible');
@@ -825,17 +971,6 @@ if (DEV) {
     persist();
   });
 }
-
-/* Theme toggle cycles light/dark; system from settings */
-$('#theme-toggle')?.addEventListener('click', () => {
-  const dark = document.documentElement.getAttribute('data-theme') === 'dark' ||
-    (state.preferences.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const next = dark ? 'light' : 'dark';
-  state.preferences.theme = next;
-  writeThemePreference(next);
-  applyTheme(next);
-  persist();
-});
 
 wireNav();
 initState();

@@ -61,16 +61,34 @@ export function weekEndYmd(weekStart) {
   return spYmd(weekStartToMs(weekStart) + 6 * 86400000);
 }
 
-export function formatWeekRange(weekStart) {
-  const num = String(weekNumberInYear(weekStart)).padStart(2, '0');
+function ymdParts(ymd) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return { y, m, d, dt: new Date(Date.UTC(y, m - 1, d, 12, 0, 0)) };
+}
+
+function monthLong(ymd) {
+  return ymdParts(ymd).dt.toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' });
+}
+
+export function formatWeekTitle(weekStart) {
+  return `Semana ${weekNumberInYear(weekStart)}`;
+}
+
+export function formatWeekDates(weekStart) {
   const end = weekEndYmd(weekStart);
-  const fmt = s => {
-    const [y, m, d] = s.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-    return dt.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', timeZone: 'UTC' }).replace('.', '');
-  };
-  const endYear = end.slice(0, 4);
-  return `Semana ${num} — ${fmt(weekStart)}-${fmt(end)} ${endYear}`;
+  const start = ymdParts(weekStart);
+  const finish = ymdParts(end);
+  if (start.y !== finish.y) {
+    return `${start.d} de ${monthLong(weekStart)} de ${start.y} – ${finish.d} de ${monthLong(end)} de ${finish.y}`;
+  }
+  if (start.m !== finish.m) {
+    return `${start.d} de ${monthLong(weekStart)} – ${finish.d} de ${monthLong(end)}`;
+  }
+  return `${start.d}–${finish.d} de ${monthLong(weekStart)}`;
+}
+
+export function formatWeekRange(weekStart) {
+  return `${formatWeekTitle(weekStart)} · ${formatWeekDates(weekStart)}`;
 }
 
 /** Lista domingos (YYYY-MM-DD) do ano, semana 01 = primeiro domingo. */
@@ -89,6 +107,11 @@ export function sundaysInYear(year) {
 /** Próximo domingo após weekStart (início da semana seguinte). */
 export function nextWeekStart(weekStart) {
   return spYmd(weekStartToMs(weekStart) + 7 * 86400000);
+}
+
+/** Domingo da semana anterior. */
+export function prevWeekStart(weekStart) {
+  return spYmd(weekStartToMs(weekStart) - 7 * 86400000);
 }
 
 /** Fronteiras entre weekStart exclusive e endMs inclusive — instantes UTC de cada domingo 00:00 SP após weekStart. */

@@ -50,25 +50,14 @@
     <div class="fs-main-wrap">
       <header class="fs-topbar">
         <div id="dev-banner" class="fs-dev-banner" hidden>Modo simulação — dados isolados</div>
-        <button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" style="margin-left:auto">
-          <span class="theme-toggle__icons" aria-hidden="true">
-            <svg class="theme-toggle__sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-            </svg>
-            <svg class="theme-toggle__moon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
-              <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z"/>
-            </svg>
-          </span>
-          <span class="theme-toggle__thumb" aria-hidden="true"></span>
-        </button>
+        <div class="fs-topbar__heading">
+          <h1 id="top-title" class="fs-topbar__title">Semana</h1>
+          <p id="top-subtitle" class="fs-topbar__subtitle"></p>
+        </div>
       </header>
 
       <main class="fs-main">
         <section id="view-timer" class="fs-view is-active" aria-label="Cronômetros">
-          <header class="fs-week-bar">
-            <h2 id="week-label">Semana</h2>
-          </header>
-
           <div id="timer-empty" class="fs-empty-state">
             <p>Nenhuma atividade nesta semana.</p>
             <button type="button" class="fs-btn-primary" id="btn-new-activity-empty">Criar atividade</button>
@@ -76,7 +65,13 @@
 
           <div class="fs-timer-layout" id="timer-content" hidden>
             <article class="fs-timer-card">
-              <p class="fs-timer-card__label"><span id="timer-activity-name">—</span></p>
+              <p class="fs-timer-card__label">
+                <span id="timer-activity-name">—</span>
+                <span id="timer-status" class="fs-timer-status" hidden>
+                  <span class="fs-timer-status__dot" aria-hidden="true"></span>
+                  Em andamento
+                </span>
+              </p>
               <div class="fs-timer-digits-wrap">
                 <p
                   class="fs-timer-digits"
@@ -96,7 +91,7 @@
                   aria-label="Novo tempo no formato HH:MM:SS"
                 />
               </div>
-              <p class="fs-running-hint" id="timer-running-hint" hidden></p>
+              <p class="fs-timer-edit-hint" id="timer-edit-hint" hidden>Toque para corrigir</p>
               <div class="fs-timer-controls">
                 <button type="button" class="fs-round-btn fs-round-btn--primary" id="btn-play" aria-label="Iniciar">
                   <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -114,7 +109,23 @@
 
         <section id="view-history" class="fs-view" aria-label="Histórico">
           <header class="fs-history-head">
-            <div class="fs-filters">
+            <div class="fs-week-nav">
+              <button type="button" class="fs-week-nav__btn" id="hist-prev" aria-label="Semana anterior">‹</button>
+              <button
+                type="button"
+                class="fs-week-nav__label"
+                id="hist-week-jump"
+                aria-expanded="false"
+                aria-controls="hist-week-picker"
+                aria-label="Escolher outra semana"
+              >
+                <span class="fs-week-nav__title" id="hist-week-title">Semana</span>
+                <span class="fs-week-nav__dates" id="hist-week-dates"></span>
+              </button>
+              <button type="button" class="fs-week-nav__btn" id="hist-next" aria-label="Próxima semana">›</button>
+            </div>
+            <button type="button" class="fs-text-btn fs-history-this-week" id="hist-this-week" hidden>Esta semana</button>
+            <div class="fs-filters" id="hist-week-picker" hidden>
               <div class="fs-field">
                 <label for="hist-year">Ano</label>
                 <select id="hist-year"></select>
@@ -123,32 +134,20 @@
                 <label for="hist-week">Semana</label>
                 <select id="hist-week"></select>
               </div>
-              <div class="fs-field">
-                <label for="hist-activity">Atividade</label>
-                <select id="hist-activity"></select>
-              </div>
             </div>
+            <p class="fs-history-total">
+              <span class="fs-history-total__label">Total</span>
+              <span class="fs-history-total__value fs-num" id="hist-total">00:00:00</span>
+            </p>
+            <label class="fs-history-filter">
+              <span class="fs-sr-only">Atividade</span>
+              <select id="hist-activity"></select>
+            </label>
           </header>
 
           <div class="fs-history-body">
-            <div class="fs-total-card">
-              <p class="fs-total-card__label">Total filtrado</p>
-              <p class="fs-total-card__value fs-num" id="hist-total">00:00:00</p>
-            </div>
             <p id="hist-empty" class="fs-empty-state fs-empty-state--inline" hidden>Nenhum registro nesta semana.</p>
             <ul class="fs-hist-list" id="hist-list" hidden></ul>
-            <div class="fs-history-table-wrap">
-              <table class="fs-history-table">
-                <thead>
-                  <tr>
-                    <th>Atividade</th>
-                    <th>Tempo</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody id="hist-table-body"></tbody>
-              </table>
-            </div>
           </div>
         </section>
 
@@ -172,6 +171,14 @@
           </div>
         </section>
       </main>
+
+      <div id="fs-running-bar" class="fs-running-bar" hidden>
+        <button type="button" class="fs-running-bar__info" id="running-bar-select">
+          <span class="fs-running-bar__name" id="running-bar-name">—</span>
+          <span class="fs-running-bar__time fs-num" id="running-bar-time">00:00:00</span>
+        </button>
+        <button type="button" class="fs-running-bar__pause" id="running-bar-pause">Pausar</button>
+      </div>
 
       <nav class="fs-bottom-nav" aria-label="Navegação">
         <button type="button" class="fs-bottom-nav__btn is-active" data-nav="timer">
