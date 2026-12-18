@@ -69,12 +69,12 @@
             <h2 id="week-label">Semana</h2>
           </header>
 
-          <div id="timer-empty" class="fs-empty-state" hidden>
-            <p>Nenhuma atividade ainda.</p>
+          <div id="timer-empty" class="fs-empty-state">
+            <p>Nenhuma atividade nesta semana.</p>
             <button type="button" class="fs-btn-primary" id="btn-new-activity-empty">Criar atividade</button>
           </div>
 
-          <div class="fs-timer-layout" id="timer-content">
+          <div class="fs-timer-layout" id="timer-content" hidden>
             <article class="fs-timer-card">
               <p class="fs-timer-card__label"><span id="timer-activity-name">—</span></p>
               <div class="fs-timer-digits-wrap">
@@ -136,6 +136,7 @@
               <p class="fs-total-card__value fs-num" id="hist-total">00:00:00</p>
             </div>
             <p id="hist-empty" class="fs-empty-state fs-empty-state--inline" hidden>Nenhum registro nesta semana.</p>
+            <ul class="fs-hist-list" id="hist-list" hidden></ul>
             <div class="fs-history-table-wrap">
               <table class="fs-history-table">
                 <thead>

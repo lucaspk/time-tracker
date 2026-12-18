@@ -3,19 +3,37 @@
   --fs-purple: #6355a5;
   --fs-purple-soft: #ebe8ff;
   --fs-ink: #2d263b;
+  --fs-on-accent: #fff;
   --fs-timer-bg: var(--surface);
   --fs-card-shadow: 0 4px 24px rgba(45, 38, 59, 0.06);
   --fs-nav-h: 64px;
   --fs-sidebar-w: 240px;
+  --app-gutter: 16px;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
 }
 
+body.fs-root {
+  padding: 0;
+}
+
 :root[data-theme="dark"] .fs-root {
-  --fs-purple-soft: rgba(107, 78, 255, 0.18);
+  --fs-purple: #a99af5;
+  --fs-purple-soft: rgba(169, 154, 245, 0.18);
   --fs-ink: #f4f4f5;
+  --fs-on-accent: #171923;
   --fs-card-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .fs-root {
+    --fs-purple: #a99af5;
+    --fs-purple-soft: rgba(169, 154, 245, 0.18);
+    --fs-ink: #f4f4f5;
+    --fs-on-accent: #171923;
+    --fs-card-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  }
 }
 
 .fs-sr-only {
@@ -274,7 +292,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
-  padding: 12px var(--app-gutter);
+  padding: calc(12px + env(safe-area-inset-top, 0px)) var(--app-gutter) 12px;
   position: sticky;
   top: 0;
   z-index: 10;
@@ -284,7 +302,7 @@
 
 .fs-main {
   flex: 1;
-  padding: 0 var(--app-gutter) calc(var(--fs-nav-h) + 24px);
+  padding: 0 var(--app-gutter) calc(var(--fs-nav-h) + 24px + env(safe-area-inset-bottom, 0px));
   max-width: 1100px;
   margin: 0 auto;
   width: 100%;
@@ -460,6 +478,15 @@
 :root[data-theme="dark"] .fs-round-btn--primary {
   background: var(--fs-purple);
   border-color: var(--fs-purple);
+  color: var(--fs-on-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] .fs-round-btn--primary {
+    background: var(--fs-purple);
+    border-color: var(--fs-purple);
+    color: var(--fs-on-accent);
+  }
 }
 
 .fs-round-btn--danger {
@@ -575,6 +602,21 @@
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
+  width: 100%;
+}
+
+@media (max-width: 899px) {
+  .fs-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fs-field,
+  .fs-field select {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 .fs-field label {
@@ -665,6 +707,68 @@
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.fs-hist-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fs-hist-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.fs-hist-row__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fs-hist-row__name {
+  font-weight: 600;
+  color: var(--fs-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-hist-row__time {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-hist-row__fix {
+  flex-shrink: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fs-purple);
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.fs-hist-row__fix:active {
+  background: var(--fs-purple-soft);
 }
 
 .fs-history-table {
@@ -776,14 +880,15 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: var(--fs-nav-h);
+  height: calc(var(--fs-nav-h) + env(safe-area-inset-bottom, 0px));
   display: flex;
   align-items: stretch;
   justify-content: space-around;
   background: var(--surface);
   border-top: 1px solid var(--border);
   z-index: 20;
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
 }
 
 .fs-bottom-nav__btn {
@@ -951,6 +1056,10 @@
     display: none;
   }
 
+  .fs-hist-list {
+    display: none;
+  }
+
   .fs-history-table {
     display: table;
   }
@@ -1026,8 +1135,18 @@
 
 .fs-empty-state {
   text-align: center;
-  padding: 48px 20px;
+  padding: 48px 20px 32px;
   color: var(--muted);
+}
+
+.fs-empty-state p {
+  margin: 0 0 20px;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.fs-empty-state .fs-btn-primary {
+  width: min(100%, 280px);
 }
 
 .fs-empty-state--inline {
@@ -1049,8 +1168,8 @@
   bottom: calc(var(--fs-nav-h) + 16px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%) translateY(12px);
-  background: var(--fs-ink);
-  color: #fff;
+  background: #171923;
+  color: #f4f4f5;
   padding: 12px 20px;
   border-radius: 12px;
   font-size: 0.9rem;

@@ -555,8 +555,11 @@ function renderTimerDigits() {
 function renderActivityList() {
   const list = $('#activity-list');
   const empty = $('#timer-empty');
+  const content = $('#timer-content');
   const acts = activeActivities(state);
-  if (empty) empty.hidden = acts.length > 0;
+  const hasActivities = acts.length > 0;
+  if (empty) empty.hidden = hasActivities;
+  if (content) content.hidden = !hasActivities;
   if (!list) return;
   const ws = currentWeekStart();
   list.innerHTML = acts
@@ -631,8 +634,23 @@ function renderHistory() {
   $('#hist-total').textContent = fmt(sum);
 
   const tbody = $('#hist-table-body');
+  const mobileList = $('#hist-list');
   const empty = $('#hist-empty');
   if (empty) empty.hidden = rows.length > 0;
+  const rowHtml = row =>
+    `<span class="fs-hist-row__name">${escapeHtml(row.act.name)}</span><span class="fs-hist-row__time fs-num">${fmt(row.total)}</span>`;
+  if (mobileList) {
+    mobileList.hidden = rows.length === 0;
+    mobileList.innerHTML = rows
+      .map(
+        r => `<li class="fs-hist-row">
+          <div class="fs-hist-row__text">${rowHtml(r)}</div>
+          <button type="button" class="fs-hist-row__fix" data-adjust="${r.rec.id}">Corrigir</button>
+        </li>`
+      )
+      .join('');
+    wireAdjustButtons(mobileList);
+  }
   if (tbody) {
     tbody.innerHTML = rows
       .map(
@@ -643,19 +661,23 @@ function renderHistory() {
         </tr>`
       )
       .join('');
-    tbody.querySelectorAll('[data-adjust]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const rec = state.weeklyRecords.find(r => r.id === btn.dataset.adjust);
-        if (!rec) return;
-        reconcile(state, now());
-        if (!assertActivityPaused(state, rec.activityId)) {
-          showToast('Pause a atividade antes de corrigir.', true);
-          return;
-        }
-        openAdjustModal(rec.id);
-      });
-    });
+    wireAdjustButtons(tbody);
   }
+}
+
+function wireAdjustButtons(root) {
+  root.querySelectorAll('[data-adjust]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const rec = state.weeklyRecords.find(r => r.id === btn.dataset.adjust);
+      if (!rec) return;
+      reconcile(state, now());
+      if (!assertActivityPaused(state, rec.activityId)) {
+        showToast('Pause a atividade antes de corrigir.', true);
+        return;
+      }
+      openAdjustModal(rec.id);
+    });
+  });
 }
 
 function renderSettings() {
