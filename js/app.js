@@ -1,7 +1,6 @@
 import { now } from './clock.js';
 import { recordTotalSeconds, formatHms as fmt, parseHmsInput, parseHmsString } from './time-math.js';
 import {
-  formatWeekRange as weekLabel,
   formatWeekTitle,
   formatWeekDates,
   sundaysInYear,
@@ -54,7 +53,8 @@ let persistError = null;
 let tickTimer = null;
 let boundaryTimer = null;
 let digitsEditing = false;
-let historyPickerOpen = false;
+let sheetKind = null;
+let sheetShouldScroll = false;
 
 const HISTORY_YEAR_MIN = 2026;
 const HISTORY_YEAR_MAX = 2060;
@@ -63,9 +63,15 @@ const ICON_PLAY =
 const ICON_PAUSE =
   '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
 const ICON_PLAY_SM =
-  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+  '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 const ICON_PAUSE_SM =
-  '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+  '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const ICON_MORE =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg>';
+const ICON_CHEVRON_L =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+const ICON_CHEVRON_R =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -121,6 +127,7 @@ function initState() {
 }
 
 function setView(view) {
+  sheetKind = null;
   state.preferences.view = view;
   state.preferences.settingsSub = null;
   if (view === 'history') reconcile(state, now());
@@ -376,7 +383,12 @@ document.addEventListener('click', e => {
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeActivityMenu();
+  if (e.key !== 'Escape') return;
+  if (sheetKind) {
+    closeSheet();
+    return;
+  }
+  closeActivityMenu();
 });
 
 /* Nav */
@@ -403,22 +415,35 @@ function setHistoryWeek(weekStart) {
   if (weekStart < first || weekStart > last) return;
   state.preferences.historyWeekStart = weekStart;
   state.preferences.historyYear = weekYear(weekStart);
-  historyPickerOpen = false;
+  sheetKind = null;
   reconcile(state, now());
   render();
   persist();
 }
 
-$('#hist-year')?.addEventListener('change', e => {
-  state.preferences.historyYear = +e.target.value;
-  const weeks = sundaysInYear(state.preferences.historyYear);
+function setHistoryYear(year) {
+  if (year < HISTORY_YEAR_MIN || year > HISTORY_YEAR_MAX) return;
+  state.preferences.historyYear = year;
+  const weeks = sundaysInYear(year);
   if (!weeks.includes(state.preferences.historyWeekStart)) {
     state.preferences.historyWeekStart = weeks[weeks.length - 1] || currentWeekStart();
   }
   reconcile(state, now());
   render();
   persist();
-});
+}
+
+function closeSheet() {
+  sheetKind = null;
+  const sheet = $('#fs-sheet');
+  if (sheet) sheet.hidden = true;
+}
+
+function openSheet(kind) {
+  sheetKind = kind;
+  sheetShouldScroll = true;
+  renderSheet();
+}
 
 $('#hist-prev')?.addEventListener('click', () => {
   setHistoryWeek(prevWeekStart(state.preferences.historyWeekStart));
@@ -432,19 +457,29 @@ $('#hist-this-week')?.addEventListener('click', () => {
   setHistoryWeek(currentWeekStart());
 });
 
-$('#hist-week-jump')?.addEventListener('click', () => {
-  historyPickerOpen = !historyPickerOpen;
-  renderHistory();
-});
+$('#hist-week-jump')?.addEventListener('click', () => openSheet('week'));
+$('#hist-activity-btn')?.addEventListener('click', () => openSheet('activity'));
+$('#sheet-close')?.addEventListener('click', closeSheet);
+$('#sheet-backdrop')?.addEventListener('click', closeSheet);
 
-$('#hist-week')?.addEventListener('change', e => {
-  setHistoryWeek(e.target.value);
-});
-
-$('#hist-activity')?.addEventListener('change', e => {
-  state.preferences.historyActivityId = e.target.value;
-  render();
-  persist();
+$('#sheet-body')?.addEventListener('click', e => {
+  const weekBtn = e.target.closest('[data-week]');
+  if (weekBtn) {
+    setHistoryWeek(weekBtn.dataset.week);
+    return;
+  }
+  const yearBtn = e.target.closest('[data-year]');
+  if (yearBtn) {
+    setHistoryYear(+yearBtn.dataset.year);
+    return;
+  }
+  const actBtn = e.target.closest('[data-activity]');
+  if (actBtn) {
+    state.preferences.historyActivityId = actBtn.dataset.activity;
+    sheetKind = null;
+    render();
+    persist();
+  }
 });
 
 /* Export / import */
@@ -498,8 +533,8 @@ function renderTopbar() {
   const view = state.preferences.view;
   if (view === 'timer') {
     const ws = currentWeekStart();
-    title.textContent = formatWeekTitle(ws);
-    if (subtitle) subtitle.textContent = formatWeekDates(ws);
+    title.textContent = formatWeekDates(ws);
+    if (subtitle) subtitle.textContent = formatWeekTitle(ws);
     return;
   }
   if (view === 'history') {
@@ -507,7 +542,7 @@ function renderTopbar() {
     if (subtitle) subtitle.textContent = '';
     return;
   }
-  title.textContent = 'Configurações';
+  title.textContent = 'Ajustes';
   if (subtitle) subtitle.textContent = '';
 }
 
@@ -701,12 +736,12 @@ function renderActivityList() {
       const sel = act.id === state.preferences.selectedActivityId;
       const run = isRunning(state, act.id);
       return `<li class="fs-act-item ${sel ? 'is-selected' : ''} ${run ? 'is-running' : ''}">
+        <button type="button" class="fs-act-play ${run ? 'is-running' : ''}" data-play="${act.id}" aria-label="${run ? 'Pausar' : 'Iniciar'} ${escapeHtml(act.name)}"><span class="fs-act-play__face">${run ? ICON_PAUSE_SM : ICON_PLAY_SM}</span></button>
         <button type="button" class="fs-act-main" data-id="${act.id}">
-          <span class="fs-act-body"><span class="fs-act-name">${escapeHtml(act.name)}</span>${run ? '<span class="fs-act-badge">Rodando</span>' : ''}</span>
-          <span class="fs-act-time">${fmt(activityWeekTotal(state, act.id, ws))}</span>
+          <span class="fs-act-body"><span class="fs-act-name">${escapeHtml(act.name)}</span>${run ? '<span class="fs-act-dot" aria-hidden="true"></span>' : ''}</span>
+          <span class="fs-act-time fs-num">${fmt(activityWeekTotal(state, act.id, ws))}</span>
         </button>
-        <button type="button" class="fs-act-play ${run ? 'is-running' : ''}" data-play="${act.id}" aria-label="${run ? 'Pausar' : 'Iniciar'} ${escapeHtml(act.name)}">${run ? ICON_PAUSE_SM : ICON_PLAY_SM}</button>
-        <button type="button" class="fs-icon-btn fs-act-more" data-menu="${act.id}" aria-label="Mais ações">⋯</button>
+        <button type="button" class="fs-icon-btn fs-act-more" data-menu="${act.id}" aria-label="Mais ações">${ICON_MORE}</button>
       </li>`;
     })
     .join('');
@@ -729,14 +764,7 @@ function renderActivityList() {
 }
 
 function renderHistory() {
-  const yearSel = $('#hist-year');
-  const weekSel = $('#hist-week');
-  const actSel = $('#hist-activity');
-  if (!yearSel) return;
-
-  const years = [];
-  for (let y = HISTORY_YEAR_MIN; y <= HISTORY_YEAR_MAX; y++) years.push(y);
-  yearSel.innerHTML = years.map(y => `<option value="${y}" ${y === state.preferences.historyYear ? 'selected' : ''}>${y}</option>`).join('');
+  if (!$('#hist-total')) return;
 
   const weeks = sundaysInYear(state.preferences.historyYear);
   if (!weeks.includes(state.preferences.historyWeekStart)) {
@@ -744,35 +772,37 @@ function renderHistory() {
       ? currentWeekStart()
       : weeks[weeks.length - 1];
   }
-  weekSel.innerHTML = weeks
-    .map(w => `<option value="${w}" ${w === state.preferences.historyWeekStart ? 'selected' : ''}>${weekLabel(w)}</option>`)
-    .join('');
 
   const histWeek = state.preferences.historyWeekStart;
   const { first, last } = historyWeekBounds();
   const titleEl = $('#hist-week-title');
   const datesEl = $('#hist-week-dates');
-  if (titleEl) titleEl.textContent = formatWeekTitle(histWeek);
   if (datesEl) datesEl.textContent = formatWeekDates(histWeek);
+  if (titleEl) titleEl.textContent = formatWeekTitle(histWeek);
   const prevBtn = $('#hist-prev');
   const nextBtn = $('#hist-next');
   if (prevBtn) prevBtn.disabled = histWeek <= first;
   if (nextBtn) nextBtn.disabled = histWeek >= last;
   const thisWeekBtn = $('#hist-this-week');
   if (thisWeekBtn) thisWeekBtn.hidden = histWeek === currentWeekStart();
-  const picker = $('#hist-week-picker');
-  const jumpBtn = $('#hist-week-jump');
-  if (picker) picker.hidden = !historyPickerOpen;
-  if (jumpBtn) jumpBtn.setAttribute('aria-expanded', historyPickerOpen ? 'true' : 'false');
 
   const records = state.weeklyRecords.filter(r => r.weekStart === histWeek);
   const allActs = state.activities;
-
-  actSel.innerHTML =
-    `<option value="all">Todas as atividades</option>` +
-    allActs
-      .map(a => `<option value="${a.id}" ${state.preferences.historyActivityId === a.id ? 'selected' : ''}>${escapeHtml(a.name)}${a.archivedAt ? ' (arquivada)' : ''}</option>`)
-      .join('');
+  const filterId = state.preferences.historyActivityId;
+  const filterAct = filterId === 'all' ? null : findActivity(state, filterId);
+  const filterLabel = $('#hist-activity-label');
+  const filterBtn = $('#hist-activity-btn');
+  if (filterLabel) {
+    filterLabel.textContent = filterAct
+      ? `${filterAct.name}${filterAct.archivedAt ? ' · arquivada' : ''}`
+      : 'Todas';
+  }
+  if (filterBtn) {
+    filterBtn.setAttribute(
+      'aria-label',
+      filterAct ? `Filtrar por atividade, ${filterAct.name}` : 'Filtrar por atividade, todas'
+    );
+  }
 
   let rows = records.map(rec => {
     const act = findActivity(state, rec.activityId);
@@ -862,10 +892,10 @@ function renderSettings() {
     const active = activeActivities(state);
     const archived = archivedActivities(state);
   $('#sub-body').innerHTML = `
-      <p class="fs-muted">Ativas</p>
-      <ul class="fs-settings-act-list">${active.map(a => `<li><span>${escapeHtml(a.name)}</span><button type="button" data-archive="${a.id}">Arquivar</button></li>`).join('') || '<li class="fs-muted">Nenhuma</li>'}</ul>
-      <p class="fs-muted" style="margin-top:20px">Arquivadas</p>
-      <ul class="fs-settings-act-list">${archived.map(a => `<li><span>${escapeHtml(a.name)}</span><button type="button" data-reactivate="${a.id}">Reativar</button></li>`).join('') || '<li class="fs-muted">Nenhuma</li>'}</ul>`;
+      <p class="fs-panel-title">Ativas</p>
+      <ul class="fs-group fs-settings-act-list">${active.map(a => `<li><span>${escapeHtml(a.name)}</span><button type="button" data-archive="${a.id}">Arquivar</button></li>`).join('') || '<li class="fs-muted">Nenhuma</li>'}</ul>
+      <p class="fs-panel-title">Arquivadas</p>
+      <ul class="fs-group fs-settings-act-list">${archived.map(a => `<li><span>${escapeHtml(a.name)}</span><button type="button" data-reactivate="${a.id}">Reativar</button></li>`).join('') || '<li class="fs-muted">Nenhuma</li>'}</ul>`;
     $('#sub-body').querySelectorAll('[data-archive]').forEach(btn => {
       btn.addEventListener('click', () => {
         archiveActivity(state, btn.dataset.archive);
@@ -923,8 +953,71 @@ function render() {
   if (state.preferences.view === 'settings') renderSettings();
   renderRunningBar();
   renderDevPanel();
+  renderSheet();
 
   $('#fs-app')?.classList.add('is-visible');
+}
+
+function renderSheet() {
+  const sheet = $('#fs-sheet');
+  const title = $('#sheet-title');
+  const body = $('#sheet-body');
+  if (!sheet || !body) return;
+  if (!sheetKind) {
+    sheet.hidden = true;
+    return;
+  }
+  sheet.hidden = false;
+  if (sheetKind === 'week') {
+    if (title) title.textContent = 'Semana';
+    const year = state.preferences.historyYear;
+    const weeks = sundaysInYear(year);
+    body.innerHTML = `
+      <div class="fs-sheet-year">
+        <button type="button" data-year="${year - 1}" aria-label="Ano anterior" ${year <= HISTORY_YEAR_MIN ? 'disabled' : ''}>${ICON_CHEVRON_L}</button>
+        <span class="fs-sheet-year__value">${year}</span>
+        <button type="button" data-year="${year + 1}" aria-label="Próximo ano" ${year >= HISTORY_YEAR_MAX ? 'disabled' : ''}>${ICON_CHEVRON_R}</button>
+      </div>
+      <ul class="fs-sheet-list">
+        ${weeks
+          .map(w => {
+            const current = w === state.preferences.historyWeekStart;
+            return `<li><button type="button" data-week="${w}" class="${current ? 'is-current' : ''}" ${current ? 'aria-current="true"' : ''}>
+              <span class="fs-sheet-list__title">${escapeHtml(formatWeekDates(w))}</span>
+              <span class="fs-sheet-list__meta">${escapeHtml(formatWeekTitle(w))}</span>
+            </button></li>`;
+          })
+          .join('')}
+      </ul>`;
+  } else if (sheetKind === 'activity') {
+    if (title) title.textContent = 'Atividade';
+    const selected = state.preferences.historyActivityId;
+    const options = [
+      { id: 'all', name: 'Todas', meta: '' },
+      ...state.activities.map(a => ({
+        id: a.id,
+        name: a.name,
+        meta: a.archivedAt ? 'Arquivada' : '',
+      })),
+    ];
+    body.innerHTML = `<ul class="fs-sheet-list">
+      ${options
+        .map(opt => {
+          const current = opt.id === selected || (opt.id === 'all' && selected === 'all');
+          return `<li><button type="button" data-activity="${escapeHtml(opt.id)}" class="${current ? 'is-current' : ''}" ${current ? 'aria-current="true"' : ''}>
+            <span class="fs-sheet-list__title">${escapeHtml(opt.name)}</span>
+            ${opt.meta ? `<span class="fs-sheet-list__meta">${escapeHtml(opt.meta)}</span>` : ''}
+          </button></li>`;
+        })
+        .join('')}
+    </ul>`;
+  }
+  if (sheetShouldScroll) {
+    sheetShouldScroll = false;
+    requestAnimationFrame(() => {
+      body.querySelector('.is-current')?.scrollIntoView({ block: 'center' });
+    });
+  }
 }
 
 /* Dev */

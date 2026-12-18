@@ -1,18 +1,26 @@
 /* Foco Semanal — protótipo */
 .fs-root {
+  --bg: #f8f9fb;
+  --surface: #ffffff;
+  --text: #171923;
+  --muted: #6b7280;
+  --border: #e5e7eb;
   --fs-purple: #6355a5;
   --fs-purple-soft: #ebe8ff;
-  --fs-ink: #2d263b;
+  --fs-ink: #171923;
   --fs-on-accent: #fff;
+  --fs-line: #e5e7eb;
+  --fs-press: rgba(23, 25, 35, 0.06);
   --fs-timer-bg: var(--surface);
-  --fs-card-shadow: 0 4px 24px rgba(45, 38, 59, 0.06);
-  --fs-nav-h: 64px;
+  --fs-card-shadow: 0 8px 28px rgba(23, 25, 35, 0.12);
+  --fs-nav-h: 56px;
   --fs-runbar-h: 56px;
   --fs-sidebar-w: 240px;
-  --app-gutter: 16px;
+  --app-gutter: 20px;
   min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 body.fs-root {
@@ -20,20 +28,34 @@ body.fs-root {
 }
 
 :root[data-theme="dark"] .fs-root {
+  --bg: #111318;
+  --surface: #1b1e25;
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --border: #2d313a;
   --fs-purple: #a99af5;
-  --fs-purple-soft: rgba(169, 154, 245, 0.18);
+  --fs-purple-soft: rgba(169, 154, 245, 0.16);
   --fs-ink: #f4f4f5;
   --fs-on-accent: #171923;
-  --fs-card-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+  --fs-line: #2d313a;
+  --fs-press: rgba(244, 244, 245, 0.06);
+  --fs-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] .fs-root {
+    --bg: #111318;
+    --surface: #1b1e25;
+    --text: #f4f4f5;
+    --muted: #a1a1aa;
+    --border: #2d313a;
     --fs-purple: #a99af5;
-    --fs-purple-soft: rgba(169, 154, 245, 0.18);
+    --fs-purple-soft: rgba(169, 154, 245, 0.16);
     --fs-ink: #f4f4f5;
     --fs-on-accent: #171923;
-    --fs-card-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+    --fs-line: #2d313a;
+    --fs-press: rgba(244, 244, 245, 0.06);
+    --fs-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -1605,5 +1627,572 @@ body.fs-root {
 
   .fs-dev-panel {
     top: 56px;
+  }
+}
+
+/* Acabamento: tipo, grupos, navegação, folha */
+.fs-root :focus-visible {
+  outline: 2px solid var(--fs-purple);
+  outline-offset: 2px;
+}
+
+.fs-root .fs-topbar__title {
+  font-size: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.fs-root .fs-topbar__subtitle {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.fs-root .fs-nav__btn {
+  font-size: 0.95rem;
+  font-weight: 500;
+  border-radius: 10px;
+}
+
+.fs-root .fs-nav__btn svg {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.75;
+}
+
+.fs-root .fs-nav__btn.is-active,
+.fs-root .fs-nav__btn.is-active svg {
+  background: transparent;
+  color: var(--fs-ink);
+  font-weight: 600;
+  opacity: 1;
+}
+
+.fs-root .fs-nav__btn:hover {
+  background: var(--fs-press);
+}
+
+.fs-root .fs-bottom-nav {
+  height: calc(var(--fs-nav-h) + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(12px);
+  border-top: 0.5px solid var(--fs-line);
+}
+
+.fs-root .fs-bottom-nav__btn {
+  gap: 2px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.fs-root .fs-bottom-nav__btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.fs-root .fs-bottom-nav__btn.is-active {
+  color: var(--fs-ink);
+  font-weight: 600;
+}
+
+.fs-root .fs-timer-card {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 24px;
+  text-align: left;
+  padding: 8px 0 20px;
+}
+
+.fs-root .fs-timer-card__copy {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.fs-root .fs-timer-card__label {
+  justify-content: flex-start;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--fs-ink);
+  margin: 0 0 4px;
+}
+
+.fs-root .fs-timer-status {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+
+.fs-root .fs-timer-digits {
+  font-size: clamp(2.75rem, 12vw, 3.5rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  text-align: left;
+}
+
+.fs-root .fs-timer-digits.is-editable:hover,
+.fs-root .fs-timer-digits.is-editable:focus-visible {
+  color: var(--fs-ink);
+  background: var(--fs-press);
+}
+
+.fs-root .fs-timer-edit-hint {
+  text-align: left;
+  font-size: 0.8125rem;
+}
+
+.fs-root .fs-running-bar__name {
+  font-weight: 600;
+  font-size: 1.0625rem;
+}
+
+.fs-root .fs-running-bar__time {
+  font-weight: 500;
+  font-size: 1.0625rem;
+}
+
+.fs-root .fs-running-bar__pause {
+  font-weight: 600;
+}
+
+.fs-root .fs-round-btn--primary,
+.fs-root .fs-round-btn--pause {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+}
+
+.fs-root .fs-panel-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  margin: 8px 4px;
+}
+
+.fs-root .fs-group {
+  background: var(--surface);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.fs-root .fs-act-list {
+  gap: 0;
+}
+
+.fs-root .fs-act-item {
+  gap: 0;
+  margin: 0;
+  padding: 0 4px 0 0;
+  border-bottom: 0.5px solid var(--fs-line);
+  transition: background 150ms ease;
+}
+
+.fs-root .fs-act-item:last-child {
+  border-bottom: none;
+}
+
+.fs-root .fs-act-item:active {
+  background: var(--fs-press);
+}
+
+.fs-root .fs-act-item.is-selected {
+  background: var(--fs-press);
+}
+
+.fs-root .fs-act-item.is-selected .fs-act-name {
+  color: var(--fs-ink);
+}
+
+.fs-root .fs-act-play {
+  width: 44px;
+  height: 44px;
+  margin: 6px 0 6px 8px;
+  color: var(--fs-purple);
+  background: transparent;
+}
+
+.fs-root .fs-act-play__face {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fs-purple);
+  display: grid;
+  place-items: center;
+}
+
+.fs-root .fs-act-play.is-running {
+  background: transparent;
+  color: var(--fs-on-accent);
+}
+
+.fs-root .fs-act-play.is-running .fs-act-play__face {
+  background: var(--fs-purple);
+  border-color: var(--fs-purple);
+}
+
+.fs-root .fs-act-main {
+  padding: 12px 8px;
+  border-radius: 0;
+  min-height: 56px;
+}
+
+.fs-root .fs-act-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fs-root .fs-act-name,
+.fs-root .fs-hist-row__name,
+.fs-root .fs-act-time,
+.fs-root .fs-hist-row__time {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--fs-ink);
+}
+
+.fs-root .fs-act-name,
+.fs-root .fs-hist-row__name {
+  font-weight: 600;
+}
+
+.fs-root .fs-act-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fs-purple);
+  flex-shrink: 0;
+}
+
+.fs-root .fs-act-more {
+  color: var(--muted);
+  background: transparent;
+}
+
+.fs-root .fs-btn-ghost,
+.fs-root .fs-text-btn,
+.fs-root .fs-back-link {
+  color: var(--fs-ink);
+  font-weight: 600;
+  font-size: 1.0625rem;
+}
+
+.fs-root .fs-back-link {
+  font-size: 0.95rem;
+  gap: 4px;
+}
+
+.fs-root .fs-week-nav__label {
+  align-items: flex-start;
+  text-align: left;
+  padding: 4px 8px;
+}
+
+.fs-root .fs-week-nav__title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.fs-root .fs-week-nav__dates {
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.fs-root .fs-week-nav__btn {
+  color: var(--fs-ink);
+}
+
+.fs-root .fs-history-this-week {
+  align-self: flex-start;
+  margin-left: 52px;
+}
+
+.fs-root .fs-history-total {
+  align-items: flex-start;
+  text-align: left;
+  gap: 2px;
+  margin: 20px 0 16px;
+}
+
+.fs-root .fs-history-total__label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.fs-root .fs-history-total__value {
+  font-size: clamp(2.75rem, 12vw, 3.5rem);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+}
+
+.fs-root .fs-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 8px 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fs-root .fs-hist-row {
+  border-bottom: 0.5px solid var(--fs-line);
+  transition: background 150ms ease;
+}
+
+.fs-root .fs-hist-row:last-child {
+  border-bottom: none;
+}
+
+.fs-root .fs-hist-row:active {
+  background: var(--fs-press);
+}
+
+.fs-root .fs-hist-row__btn {
+  min-height: 56px;
+  padding: 8px 16px;
+}
+
+.fs-root .fs-settings-list,
+.fs-root .fs-settings-act-list {
+  background: var(--surface);
+  border-radius: 12px;
+}
+
+.fs-root .fs-settings-item button {
+  min-height: 52px;
+  padding: 14px 16px;
+  border-bottom: 0.5px solid var(--fs-line);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  transition: background 150ms ease;
+}
+
+.fs-root .fs-settings-item button:active,
+.fs-root .fs-settings-act-list li:active {
+  background: var(--fs-press);
+}
+
+.fs-root .fs-chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.fs-root .fs-settings-act-list li {
+  min-height: 52px;
+  padding: 8px 16px;
+  border-bottom: 0.5px solid var(--fs-line);
+  font-size: 1.0625rem;
+}
+
+.fs-root .fs-settings-act-list li:last-child,
+.fs-root .fs-settings-item:last-child button {
+  border-bottom: none;
+}
+
+.fs-root .fs-settings-act-list button {
+  border: none;
+  background: transparent;
+  color: var(--fs-ink);
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.fs-root .fs-theme-fieldset {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 4px 16px;
+}
+
+.fs-root .fs-radio {
+  font-size: 1.0625rem;
+  border-bottom: 0.5px solid var(--fs-line);
+}
+
+.fs-root .fs-radio:last-child {
+  border-bottom: none;
+}
+
+.fs-root .fs-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.fs-root .fs-sheet[hidden] {
+  display: none;
+}
+
+.fs-root .fs-sheet__backdrop {
+  position: absolute;
+  inset: 0;
+  border: none;
+  background: rgba(17, 19, 24, 0.45);
+  cursor: pointer;
+}
+
+.fs-root .fs-sheet__panel {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: min(78dvh, 640px);
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: 16px 16px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  box-shadow: var(--fs-card-shadow);
+}
+
+.fs-root .fs-sheet__grab {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fs-line);
+  margin: 8px auto 0;
+}
+
+.fs-root .fs-sheet__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px 8px;
+}
+
+.fs-root .fs-sheet__head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.fs-root .fs-sheet__close {
+  min-height: 44px;
+  padding: 8px 4px;
+  border: none;
+  background: transparent;
+  color: var(--fs-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fs-root .fs-sheet__body {
+  overflow: auto;
+  padding-bottom: 12px;
+}
+
+.fs-root .fs-sheet-year {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 8px;
+  background: var(--surface);
+}
+
+.fs-root .fs-sheet-year button {
+  width: 44px;
+  height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--fs-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.fs-root .fs-sheet-year button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.fs-root .fs-sheet-year__value {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.fs-root .fs-sheet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fs-root .fs-sheet-list button {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 20px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.fs-root .fs-sheet-list button:active,
+.fs-root .fs-sheet-list button.is-current {
+  background: var(--fs-press);
+}
+
+.fs-root .fs-sheet-list__title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--fs-ink);
+}
+
+.fs-root .fs-sheet-list__meta {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+@media (min-width: 900px) {
+  .fs-root .fs-sheet {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .fs-root .fs-sheet__panel {
+    border-radius: 16px;
+    max-height: 70dvh;
+  }
+
+  .fs-root .fs-sheet__grab {
+    display: none;
+  }
+
+  .fs-root .fs-history-head,
+  .fs-root .fs-history-body {
+    max-width: 560px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-root *,
+  .fs-root *::before,
+  .fs-root *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
