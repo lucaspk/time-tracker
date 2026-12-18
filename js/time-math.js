@@ -1,0 +1,52 @@
+import { now as clockNow } from './clock.js';
+
+export function durationSeconds(startMs, endMs) {
+  return Math.max(0, Math.floor((endMs - startMs) / 1000));
+}
+
+export function formatHms(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  return [h, m, sec].map(n => String(n).padStart(2, '0')).join(':');
+}
+
+export function parseHmsInput(h, m, sec) {
+  const hi = Math.max(0, parseInt(h, 10) || 0);
+  const mi = Math.max(0, parseInt(m, 10) || 0);
+  const si = Math.max(0, parseInt(sec, 10) || 0);
+  return hi * 3600 + mi * 60 + si;
+}
+
+/** Interpreta "HH:MM:SS", "MM:SS" ou "H:M:S" (horas podem passar de 24). */
+export function parseHmsString(text) {
+  const t = String(text).trim();
+  if (!t) return null;
+  const parts = t.split(':');
+  if (parts.length > 3 || parts.length < 1) return null;
+  if (!parts.every(p => /^\d+$/.test(p.trim()))) return null;
+  if (parts.length === 1) return parseHmsInput(0, 0, parts[0]);
+  if (parts.length === 2) return parseHmsInput(0, parts[0], parts[1]);
+  return parseHmsInput(parts[0], parts[1], parts[2]);
+}
+
+/** Total em segundos de um registro semanal. */
+export function recordTotalSeconds(recordId, sessions, adjustments, atMs = clockNow()) {
+  let total = 0;
+  for (const s of sessions) {
+    if (s.weeklyRecordId !== recordId) continue;
+    const end = s.endedAt ? Date.parse(s.endedAt) : atMs;
+    const start = Date.parse(s.startedAt);
+    if (Number.isFinite(start) && Number.isFinite(end)) total += durationSeconds(start, end);
+  }
+  for (const a of adjustments) {
+    if (a.weeklyRecordId === recordId) total += a.adjustmentSeconds;
+  }
+  return Math.max(0, total);
+}
+
+export function newId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+  return `id-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+}

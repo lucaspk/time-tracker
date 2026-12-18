@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F8F9FB" />
+  <title>Foco Semanal — protótipo</title>
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/time-tracker.css" />
+  <script>
+    (function () {
+      var t = 'system';
+      try {
+        var r = localStorage.getItem('time-tracker-theme');
+        if (r === 'light' || r === 'dark' || r === 'system') t = r;
+      } catch (e) {}
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+</head>
+<body class="fs-root">
+  <div id="fs-toast" class="fs-toast" role="status" aria-live="polite" hidden></div>
+
+  <div id="fs-app" class="fs-app">
+    <aside class="fs-sidebar" aria-label="Navegação principal">
+      <div class="fs-sidebar__brand">
+        <div class="fs-logo__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="13" r="8"/><path d="M12 9v5l3 2"/>
+          </svg>
+        </div>
+        <span>Foco Semanal</span>
+      </div>
+      <nav class="fs-nav">
+        <button type="button" class="fs-nav__btn is-active" data-nav="timer">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v5l3 2"/></svg>
+          Cronômetros
+        </button>
+        <button type="button" class="fs-nav__btn" data-nav="history">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16l4-8 4 5 5-9"/></svg>
+          Histórico
+        </button>
+        <button type="button" class="fs-nav__btn" data-nav="settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          Configurações
+        </button>
+      </nav>
+    </aside>
+
+    <div class="fs-main-wrap">
+      <header class="fs-topbar">
+        <div id="dev-banner" class="fs-dev-banner" hidden>Modo simulação — dados isolados</div>
+        <button type="button" class="theme-toggle" id="theme-toggle" role="switch" aria-checked="false" style="margin-left:auto">
+          <span class="theme-toggle__icons" aria-hidden="true">
+            <svg class="theme-toggle__sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+            </svg>
+            <svg class="theme-toggle__moon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z"/>
+            </svg>
+          </span>
+          <span class="theme-toggle__thumb" aria-hidden="true"></span>
+        </button>
+      </header>
+
+      <main class="fs-main">
+        <section id="view-timer" class="fs-view is-active" aria-label="Cronômetros">
+          <header class="fs-week-bar">
+            <h2 id="week-label">Semana</h2>
+          </header>
+
+          <div id="timer-empty" class="fs-empty-state" hidden>
+            <p>Nenhuma atividade ainda.</p>
+            <button type="button" class="fs-btn-primary" id="btn-new-activity-empty">Criar atividade</button>
+          </div>
+
+          <div class="fs-timer-layout" id="timer-content">
+            <article class="fs-timer-card">
+              <p class="fs-timer-card__label"><span id="timer-activity-name">—</span></p>
+              <div class="fs-timer-digits-wrap">
+                <p
+                  class="fs-timer-digits"
+                  id="timer-digits"
+                  tabindex="-1"
+                  aria-live="off"
+                  aria-label="Tempo acumulado na semana"
+                >00:00:00</p>
+                <input
+                  type="text"
+                  id="timer-digits-input"
+                  class="fs-timer-digits fs-timer-digits--input"
+                  hidden
+                  inputmode="numeric"
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-label="Novo tempo no formato HH:MM:SS"
+                />
+              </div>
+              <p class="fs-running-hint" id="timer-running-hint" hidden></p>
+              <div class="fs-timer-controls">
+                <button type="button" class="fs-round-btn fs-round-btn--primary" id="btn-play" aria-label="Iniciar">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                </button>
+              </div>
+            </article>
+
+            <div>
+              <h3 class="fs-panel-title">Atividades da semana</h3>
+              <ul class="fs-act-list" id="activity-list"></ul>
+              <button type="button" class="fs-btn-ghost" id="btn-new-activity">+ Nova atividade</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-history" class="fs-view" aria-label="Histórico">
+          <header class="fs-history-head">
+            <div class="fs-filters">
+              <div class="fs-field">
+                <label for="hist-year">Ano</label>
+                <select id="hist-year"></select>
+              </div>
+              <div class="fs-field">
+                <label for="hist-week">Semana</label>
+                <select id="hist-week"></select>
+              </div>
+              <div class="fs-field">
+                <label for="hist-activity">Atividade</label>
+                <select id="hist-activity"></select>
+              </div>
+            </div>
+          </header>
+
+          <div class="fs-history-body">
+            <div class="fs-total-card">
+              <p class="fs-total-card__label">Total filtrado</p>
+              <p class="fs-total-card__value fs-num" id="hist-total">00:00:00</p>
+            </div>
+            <p id="hist-empty" class="fs-empty-state fs-empty-state--inline" hidden>Nenhum registro nesta semana.</p>
+            <div class="fs-history-table-wrap">
+              <table class="fs-history-table">
+                <thead>
+                  <tr>
+                    <th>Atividade</th>
+                    <th>Tempo</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="hist-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-settings" class="fs-view" aria-label="Configurações">
+          <div id="settings-main" class="fs-subpanel is-active">
+            <ul class="fs-settings-list">
+              <li class="fs-settings-item"><button type="button" data-settings="theme">Tema <span class="fs-chevron">›</span></button></li>
+              <li class="fs-settings-item"><button type="button" data-settings="activities">Atividades <span class="fs-chevron">›</span></button></li>
+              <li class="fs-settings-item"><button type="button" data-settings="data">Exportar / importar <span class="fs-chevron">›</span></button></li>
+              <li class="fs-settings-item"><button type="button" data-settings="about">Sobre <span class="fs-chevron">›</span></button></li>
+            </ul>
+            <button type="button" id="btn-export" hidden></button>
+            <button type="button" id="btn-import" hidden></button>
+            <input type="file" id="import-file" accept="application/json" hidden />
+          </div>
+
+          <div id="settings-sub" class="fs-subpanel">
+            <button type="button" class="fs-back-link" id="settings-back">← Configurações</button>
+            <h2 id="sub-title" style="margin:0 0 16px;font-size:1.25rem"></h2>
+            <div id="sub-body"></div>
+          </div>
+        </section>
+      </main>
+
+      <nav class="fs-bottom-nav" aria-label="Navegação">
+        <button type="button" class="fs-bottom-nav__btn is-active" data-nav="timer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v5l3 2"/></svg>
+          Timer
+        </button>
+        <button type="button" class="fs-bottom-nav__btn" data-nav="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M7 16l4-8 4 5 5-9"/></svg>
+          Histórico
+        </button>
+        <button type="button" class="fs-bottom-nav__btn" data-nav="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 3.6 15a1.65 1.65 0 0 0-1.51-1H2a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 3.6 8a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 8 3.6a1.65 1.65 0 0 0 1-1.51V2a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 8c.36 0 .7.07 1 .2V8a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Config
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <nav id="fs-act-menu" class="fs-act-menu" hidden aria-label="Ações da atividade"></nav>
+
+  <div id="fs-modal" class="fs-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="fs-modal">
+      <h3 id="modal-title">Nova atividade</h3>
+      <label for="modal-name">Nome</label>
+      <input type="text" id="modal-name" placeholder="Ex.: Leitura" autocomplete="off" />
+      <p class="fs-field-error" id="modal-error" role="alert"></p>
+      <div class="fs-modal-actions">
+        <button type="button" id="modal-cancel">Cancelar</button>
+        <button type="button" class="fs-btn-primary" id="modal-create">Criar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="fs-adjust-modal" class="fs-overlay" role="dialog" aria-modal="true" aria-labelledby="adjust-title">
+    <div class="fs-modal">
+      <h3 id="adjust-title">Corrigir tempo</h3>
+      <p class="fs-muted">Atual: <strong id="adjust-current">00:00:00</strong> → Resultado: <strong id="adjust-result">00:00:00</strong></p>
+      <div class="fs-adjust-row">
+        <label><span class="fs-sr-only">Sinal</span>
+          <select id="adjust-sign"><option value="1">Somar</option><option value="-1">Subtrair</option></select>
+        </label>
+        <label>H<input type="number" id="adjust-h" min="0" value="0" /></label>
+        <label>M<input type="number" id="adjust-m" min="0" value="0" /></label>
+        <label>S<input type="number" id="adjust-s" min="0" value="0" /></label>
+      </div>
+      <p class="fs-field-error" id="adjust-error" role="alert"></p>
+      <div class="fs-modal-actions">
+        <button type="button" id="adjust-cancel">Cancelar</button>
+        <button type="button" class="fs-btn-primary" id="adjust-confirm">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="dev-panel" class="fs-dev-panel" hidden>
+    <h2>Simulação</h2>
+    <p class="fs-muted">Relógio e dados isolados do uso normal.</p>
+    <label for="dev-clock">Instante (UTC)</label>
+    <input type="datetime-local" id="dev-clock" step="1" />
+    <div class="fs-btn-row">
+      <button type="button" class="fs-btn-ghost" id="dev-apply-clock">Aplicar relógio</button>
+      <button type="button" class="fs-btn-ghost" id="dev-reset-clock">Relógio real</button>
+      <button type="button" class="fs-btn-ghost" id="dev-advance-30s">+30s</button>
+    </div>
+    <p class="fs-panel-title">Cenários</p>
+    <div class="fs-dev-seeds">
+      <button type="button" data-seed="empty">Vazio</button>
+      <button type="button" data-seed="starter">Básico</button>
+      <button type="button" data-seed="many">20 atividades</button>
+      <button type="button" data-seed="year">52 semanas</button>
+      <button type="button" data-seed="saturday">Sáb 23:59:50</button>
+    </div>
+    <button type="button" class="fs-back-link" id="dev-exit">Sair da simulação</button>
+  </aside>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
