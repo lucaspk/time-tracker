@@ -32,6 +32,17 @@ Adicione `?dev=1` na URL. Usa a chave `foco-semanal:dev:v1` e painel lateral par
 - Tema (espelho rápido): `time-tracker-theme`
 - Semana: domingo 00:00 em `America/Sao_Paulo`
 
+## Comportamento atual
+
+- Semana de domingo a sábado, em `America/Sao_Paulo`, com aviso de quando reinicia.
+- O destaque mostra o total da semana da atividade selecionada. Segundos só aparecem com o cronômetro correndo; o restante usa `4h 20m`.
+- Meta semanal opcional na criação e no menu da atividade, com barra e quanto falta.
+- “Parei há…” encerra a sessão aberta no passado.
+- Histórico sem o total quando a semana não tem registros.
+- Visual de listas agrupadas do iOS, para Chrome no iPhone.
+
+A especificação do protótipo está em `prototype.md`. A do produto futuro está em `especificacao.md`.
+
 ## Limitações
 
 - Relógio do dispositivo (ou simulado em `?dev=1`)

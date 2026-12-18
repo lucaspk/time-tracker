@@ -74,6 +74,20 @@ export function formatWeekTitle(weekStart) {
   return `Semana ${weekNumberInYear(weekStart)}`;
 }
 
+/** Dias civis em SP até o próximo domingo 00:00. No domingo, retorna 7. */
+export function daysUntilWeekReset(instant = now()) {
+  const today = spYmd(instant);
+  const next = nextWeekStart(weekStartForInstant(instant));
+  return Math.round((weekStartToMs(next) - weekStartToMs(today)) / 86400000);
+}
+
+export function formatWeekResetHint(instant = now()) {
+  const days = daysUntilWeekReset(instant);
+  if (days === 1) return 'reinicia amanhã';
+  if (days >= 7) return 'reinicia no próximo domingo';
+  return `reinicia domingo (${days} dias)`;
+}
+
 export function formatWeekDates(weekStart) {
   const end = weekEndYmd(weekStart);
   const start = ymdParts(weekStart);

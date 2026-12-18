@@ -1,8 +1,10 @@
 # Foco Semanal — Especificação de Produto e Técnica
 
-**Versão:** 1.0  
-**Status:** MVP  
+**Versão:** 1.1  
+**Status:** MVP, com decisões do protótipo de dezembro de 2026  
 **Tipo:** Progressive Web App (PWA)
+
+O protótipo em HTML descrito em `prototype.md` validou a interface e algumas regras. Esta especificação incorpora essas decisões. O que o protótipo ainda não cobre — autenticação, sincronização e banco remoto — permanece como está.
 
 ---
 
@@ -50,6 +52,8 @@ O MVP deverá contemplar:
 - Histórico de atividades.
 - Filtros por atividade, semana e ano.
 - Correção manual de registros.
+- Meta semanal opcional por atividade.
+- Encerramento de uma sessão esquecida em um instante passado.
 - Sincronização entre dispositivos.
 - Instalação como PWA.
 - Interface responsiva para mobile e desktop.
@@ -158,7 +162,15 @@ Deverá ser possível colar o código completo de uma única vez.
 
 ### 6.1. Criação
 
-O usuário deverá poder criar uma atividade informando seu nome.
+O usuário deverá poder criar uma atividade informando seu nome. No mesmo fluxo, poderá informar uma meta semanal opcional, em horas e minutos.
+
+A meta:
+
+- Pertence à atividade e vale em todas as semanas.
+- É omitida quando o valor é zero.
+- Tem mínimo de 1 minuto e máximo de 168 horas.
+- Pode ser alterada ou removida depois, sem renomear a atividade.
+- Não é obrigatória e não gera streak, ranking ou notificação.
 
 Ao criar uma atividade:
 
@@ -212,11 +224,13 @@ Ao reativar uma atividade:
 
 Cada atividade ativa deverá possuir um cronômetro associado à semana atual.
 
-O cronômetro deverá apresentar o tempo acumulado no formato:
+Enquanto a atividade estiver em execução, o cronômetro em destaque e a barra de execução apresentam o total da semana no formato:
 
 `HH:MM:SS`
 
 A quantidade de horas não deverá estar limitada a 24.
+
+Totais parados, na lista e no histórico, usam formato compacto, como `4h 20m`. Abaixo de um minuto, exibir os segundos. Zero aparece como `0m`. A correção manual continua pedindo horas, minutos e segundos.
 
 ### 7.2. Estados
 
@@ -244,6 +258,7 @@ Ao pausar um cronômetro:
 
 - A sessão atual deverá ser encerrada.
 - O horário de término deverá ser persistido.
+- Se o usuário tiver esquecido de pausar, poderá encerrar a sessão aberta em um instante passado. Esse término não pode ser anterior ao início da sessão e não gera um ajuste de tempo.
 - A duração deverá ser contabilizada no registro semanal.
 - O tempo acumulado deverá permanecer disponível.
 
@@ -683,10 +698,13 @@ Deverá apresentar:
 
 - Título.
 - Campo para o nome.
+- Meta semanal opcional, em horas e minutos.
 - Botão de criação.
 - Botão de cancelamento.
 
-Não deverão existir campos obrigatórios adicionais.
+Não deverão existir outros campos. Cor, ícone e descrição ficam de fora. A renomeação pede apenas o nome.
+
+No celular, o diálogo sobe da base da tela. A correção de tempo mostra o valor atual e o resultante, um controle para somar ou subtrair, e horas, minutos e segundos na mesma fileira.
 
 ### 13.5. Design system
 
@@ -696,11 +714,11 @@ Paleta inicial proposta:
 
 | Token | Light mode | Dark mode |
 |---|---|---|
-| Background | #F8F9FB | #111318 |
-| Surface | #FFFFFF | #1B1E25 |
-| Text primary | #171923 | #F4F4F5 |
-| Text secondary | #6B7280 | #A1A1AA |
-| Border | #E5E7EB | #2D313A |
+| Background | #F2F2F7 | #000000 |
+| Surface | #FFFFFF | #1C1C1E |
+| Text primary | #000000 | #FFFFFF |
+| Text secondary | rgba(60, 60, 67, 0.6) | rgba(235, 235, 245, 0.6) |
+| Separator | rgba(60, 60, 67, 0.29) | rgba(84, 84, 88, 0.65) |
 | Accent | #6355A5 | #A99AF5 |
 | Error | #DC2626 | #F87171 |
 
@@ -710,7 +728,9 @@ As cores deverão ser definidas por tokens semânticos, evitando valores espalha
 
 #### Tipografia
 
-- Fonte principal: Geist ou Inter.
+- Fonte do sistema. No iPhone, San Francisco, via `system-ui`.
+- Título grande de navegação e barra de abas no padrão do iOS.
+- Uso principal no Chrome do iPhone. Campos de formulário com pelo menos 16 px.
 - Números do cronômetro com dígitos tabulares.
 - Hierarquia tipográfica reduzida.
 - Títulos discretos.
@@ -785,7 +805,7 @@ A preferência `prefers-reduced-motion` deverá ser respeitada.
 - Gamificação.
 - Rankings.
 - Streaks.
-- Metas obrigatórias.
+- Metas obrigatórias. A meta semanal opcional, descrita na criação de atividades, permanece no escopo.
 - Pontuações de produtividade.
 - Comparações entre usuários.
 - Notificações motivacionais.
@@ -885,6 +905,7 @@ Não deverá existir uma tabela própria de usuários sem necessidade concreta.
 | id | UUID | Identificador da atividade. |
 | user_id | UUID | Proprietário da atividade. |
 | name | TEXT | Nome da atividade. |
+| weekly_goal_seconds | INTEGER NULL | Meta semanal opcional, em segundos. Nulo quando não houver meta. |
 | created_at | TIMESTAMPTZ | Data de criação. |
 | updated_at | TIMESTAMPTZ | Última atualização. |
 | archived_at | TIMESTAMPTZ NULL | Data de arquivamento. |
@@ -1054,12 +1075,12 @@ Estrutura inicial proposta:
 |---|---|---|
 | GET | /api/activities | Listar atividades. |
 | POST | /api/activities | Criar atividade. |
-| PATCH | /api/activities/:id | Renomear atividade. |
+| PATCH | /api/activities/:id | Renomear atividade ou alterar a meta semanal. |
 | POST | /api/activities/:id/archive | Arquivar atividade. |
 | POST | /api/activities/:id/restore | Reativar atividade. |
 | GET | /api/timers/current | Consultar cronômetros atuais. |
 | POST | /api/timers/:id/start | Iniciar ou retomar atividade. |
-| POST | /api/timers/:id/pause | Pausar atividade. |
+| POST | /api/timers/:id/pause | Pausar agora ou encerrar a sessão aberta em um instante passado. |
 | GET | /api/history | Consultar histórico. |
 | POST | /api/records/:id/adjustments | Corrigir tempo acumulado. |
 
@@ -1342,8 +1363,7 @@ Não implementar inicialmente:
 
 - Pomodoro.
 - Contagem regressiva.
-- Metas de produtividade.
-- Metas semanais obrigatórias.
+- Metas obrigatórias, streaks e cobrança de produtividade. A meta semanal opcional está no escopo.
 - Gamificação.
 - Rankings.
 - Streaks.
@@ -1505,4 +1525,17 @@ Em caso de dúvida sobre adicionar uma funcionalidade, preservar o escopo atual.
 - Refinar os contratos de API durante a implementação.
 - Validar as estratégias de concorrência e transações.
 - Confirmar o nome definitivo da aplicação.
+
+## 28. Decisões validadas no protótipo
+
+Em dezembro de 2026, o protótipo funcional foi usado como referência de interface no iPhone. As decisões abaixo passam a valer para o produto.
+
+- O número em destaque é o total semanal da atividade selecionada. O controle principal inicia ou pausa essa atividade.
+- Segundos aparecem só enquanto o cronômetro corre. O restante da interface usa horas e minutos.
+- A meta semanal é opcional, fica na atividade e mostra quanto falta. Não há gamificação.
+- O cabeçalho informa quando a semana reinicia.
+- Uma sessão esquecida pode ser encerrada no passado, sem transformar isso em ajuste manual.
+- Uma semana sem registros não exibe o total zero.
+- A linguagem visual segue as listas agrupadas do iOS, porque o uso previsto é o Chrome no iPhone.
+- Ficam de fora, até nova validação: cor por atividade, faixa de dias da semana e gráfico comparando semanas. Um ajuste manual não tem dia, então uma faixa diária deixaria de bater com o total.
 

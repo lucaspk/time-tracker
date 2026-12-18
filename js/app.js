@@ -1,8 +1,9 @@
 import { now } from './clock.js';
-import { recordTotalSeconds, formatHms as fmt, parseHmsInput, parseHmsString } from './time-math.js';
+import { recordTotalSeconds, formatHms as fmt, formatCompact, parseHmsInput, parseHmsString } from './time-math.js';
 import {
   formatWeekTitle,
   formatWeekDates,
+  formatWeekResetHint,
   sundaysInYear,
   nextWeekStart,
   prevWeekStart,
@@ -29,6 +30,8 @@ import {
   archivedActivities,
   findActivity,
   validateName,
+  activityGoalSeconds,
+  setWeeklyGoal,
 } from './activities.js';
 import {
   togglePlay,
@@ -36,6 +39,8 @@ import {
   currentWeekStart,
   activityWeekTotal,
   addTimeAdjustment,
+  pauseAgo,
+  openSessionElapsedSeconds,
 } from './timer.js';
 import { setSimulatedInstant, clearSimulation, isSimulated } from './clock.js';
 import * as seed from './seed.js';
@@ -55,6 +60,8 @@ let boundaryTimer = null;
 let digitsEditing = false;
 let sheetKind = null;
 let sheetShouldScroll = false;
+let goalTargetId = null;
+let stoppedTargetId = null;
 
 const HISTORY_YEAR_MIN = 2026;
 const HISTORY_YEAR_MAX = 2060;
@@ -151,6 +158,8 @@ function startTimers() {
     if (currentWeekStart() !== before) {
       render();
       persist();
+    } else if (state.preferences.view === 'timer') {
+      renderTopbar();
     }
   }, 15000);
 }
@@ -188,6 +197,12 @@ function openNameModal(mode, activityId = null, initialName = '') {
     mode === 'create' ? 'Nova atividade' : mode === 'rename' ? 'Renomear atividade' : 'Atividade';
   $('#modal-name').value = initialName;
   $('#modal-error').textContent = '';
+  const goalBlock = $('#modal-goal');
+  if (goalBlock) goalBlock.hidden = mode !== 'create';
+  const goalH = $('#modal-goal-h');
+  const goalM = $('#modal-goal-m');
+  if (goalH) goalH.value = '0';
+  if (goalM) goalM.value = '0';
   $('#fs-modal').classList.add('is-open');
   $('#modal-create').textContent = mode === 'create' ? 'Criar' : 'Salvar';
   $('#modal-name').focus();
@@ -197,16 +212,86 @@ function closeModal() {
   $('#fs-modal').classList.remove('is-open');
 }
 
+function closeGoalModal() {
+  $('#fs-goal-modal')?.classList.remove('is-open');
+  goalTargetId = null;
+}
+
+function openGoalModal(activityId) {
+  const act = findActivity(state, activityId);
+  if (!act) return;
+  goalTargetId = activityId;
+  const goal = activityGoalSeconds(act);
+  $('#goal-title').textContent = `Meta semanal: ${act.name}`;
+  $('#goal-h').value = goal ? String(Math.floor(goal / 3600)) : '0';
+  $('#goal-m').value = goal ? String(Math.floor((goal % 3600) / 60)) : '0';
+  $('#goal-error').textContent = '';
+  const removeBtn = $('#goal-remove');
+  if (removeBtn) removeBtn.hidden = !goal;
+  $('#fs-goal-modal').classList.add('is-open');
+  $('#goal-h').focus();
+}
+
+function openStoppedSheet(activityId) {
+  if (!isRunning(state, activityId)) {
+    showToast('A atividade não está em execução.', true);
+    return;
+  }
+  stoppedTargetId = activityId;
+  openSheet('stopped');
+}
+
+function applyStoppedAgo(agoSeconds) {
+  const id = stoppedTargetId;
+  if (!id) return;
+  const result = pauseAgo(state, id, agoSeconds);
+  if (!result.ok) {
+    showToast(result.error, true);
+    return;
+  }
+  stoppedTargetId = null;
+  closeSheet();
+  render();
+  persist();
+  showToast(agoSeconds ? `Sessão encerrada há ${formatCompact(agoSeconds)}.` : 'Sessão pausada.');
+}
+
 $('#modal-cancel')?.addEventListener('click', closeModal);
 $('#fs-modal')?.addEventListener('click', e => {
   if (e.target === $('#fs-modal')) closeModal();
 });
 
+$('#goal-cancel')?.addEventListener('click', closeGoalModal);
+$('#fs-goal-modal')?.addEventListener('click', e => {
+  if (e.target === $('#fs-goal-modal')) closeGoalModal();
+});
+$('#goal-save')?.addEventListener('click', () => {
+  if (!goalTargetId) return;
+  const seconds = parseHmsInput($('#goal-h').value, $('#goal-m').value, 0);
+  const result = setWeeklyGoal(state, goalTargetId, seconds);
+  if (!result.ok) {
+    $('#goal-error').textContent = result.error;
+    return;
+  }
+  closeGoalModal();
+  render();
+  persist();
+});
+$('#goal-remove')?.addEventListener('click', () => {
+  if (!goalTargetId) return;
+  setWeeklyGoal(state, goalTargetId, null);
+  closeGoalModal();
+  render();
+  persist();
+});
+
 $('#modal-create')?.addEventListener('click', () => {
   const name = $('#modal-name').value;
   let result;
-  if (modalMode === 'create') result = createActivity(state, name);
-  else if (modalMode === 'rename') result = renameActivity(state, modalTargetId, name);
+  if (modalMode === 'create') {
+    const goal = parseHmsInput($('#modal-goal-h')?.value, $('#modal-goal-m')?.value, 0);
+    result = createActivity(state, name, goal);
+  } else if (modalMode === 'rename') result = renameActivity(state, modalTargetId, name);
   else return;
   if (!result.ok) {
     $('#modal-error').textContent = result.error;
@@ -229,10 +314,21 @@ function openAdjustModal(weeklyRecordId) {
   $('#adjust-h').value = '0';
   $('#adjust-m').value = '0';
   $('#adjust-s').value = '0';
-  $('#adjust-sign').value = '1';
   $('#adjust-error').textContent = '';
-  updateAdjustPreview();
+  setAdjustSign(1);
   $('#fs-adjust-modal').classList.add('is-open');
+}
+
+function setAdjustSign(sign) {
+  const value = String(sign);
+  const input = $('#adjust-sign');
+  if (input) input.value = value;
+  $$('#fs-adjust-modal [data-sign]').forEach(btn => {
+    const on = btn.dataset.sign === value;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  updateAdjustPreview();
 }
 
 function updateAdjustPreview() {
@@ -245,8 +341,11 @@ function updateAdjustPreview() {
   $('#adjust-error').textContent = total + delta < 0 ? 'O total ficaria negativo.' : '';
 }
 
-['adjust-h', 'adjust-m', 'adjust-s', 'adjust-sign'].forEach(id => {
+['adjust-h', 'adjust-m', 'adjust-s'].forEach(id => {
   $('#' + id)?.addEventListener('input', updateAdjustPreview);
+});
+$$('#fs-adjust-modal [data-sign]').forEach(btn => {
+  btn.addEventListener('click', () => setAdjustSign(btn.dataset.sign));
 });
 
 $('#adjust-cancel')?.addEventListener('click', () => $('#fs-adjust-modal').classList.remove('is-open'));
@@ -322,6 +421,10 @@ function openActivityMenu(id, anchor) {
   const items = [
     { label: 'Renomear', action: () => openNameModal('rename', id, act.name) },
     {
+      label: activityGoalSeconds(act) ? 'Alterar meta semanal' : 'Definir meta semanal',
+      action: () => openGoalModal(id),
+    },
+    {
       label: 'Corrigir tempo',
       action: () => {
         reconcile(state, now());
@@ -344,7 +447,10 @@ function openActivityMenu(id, anchor) {
       },
     },
   ];
-  if (running) items.unshift({ label: 'Em execução', action: () => {}, disabled: true });
+  if (running) {
+    items.unshift({ label: 'Parei há…', action: () => openStoppedSheet(id) });
+    items.unshift({ label: 'Em execução', action: () => {}, disabled: true });
+  }
   menu.innerHTML = items
     .map(
       (it, i) =>
@@ -384,6 +490,10 @@ document.addEventListener('click', e => {
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if ($('#fs-goal-modal')?.classList.contains('is-open')) {
+    closeGoalModal();
+    return;
+  }
   if (sheetKind) {
     closeSheet();
     return;
@@ -435,6 +545,7 @@ function setHistoryYear(year) {
 
 function closeSheet() {
   sheetKind = null;
+  stoppedTargetId = null;
   const sheet = $('#fs-sheet');
   if (sheet) sheet.hidden = true;
 }
@@ -479,6 +590,20 @@ $('#sheet-body')?.addEventListener('click', e => {
     sheetKind = null;
     render();
     persist();
+    return;
+  }
+  const agoBtn = e.target.closest('[data-ago]');
+  if (agoBtn) {
+    applyStoppedAgo(+agoBtn.dataset.ago);
+    return;
+  }
+  if (e.target.closest('#stopped-custom-apply')) {
+    const minutes = Math.max(0, parseInt($('#stopped-custom-min')?.value, 10) || 0);
+    if (!minutes) {
+      showToast('Informe quantos minutos atrás você parou.', true);
+      return;
+    }
+    applyStoppedAgo(minutes * 60);
   }
 });
 
@@ -534,7 +659,7 @@ function renderTopbar() {
   if (view === 'timer') {
     const ws = currentWeekStart();
     title.textContent = formatWeekDates(ws);
-    if (subtitle) subtitle.textContent = formatWeekTitle(ws);
+    if (subtitle) subtitle.textContent = `${formatWeekTitle(ws)} · ${formatWeekResetHint()}`;
     return;
   }
   if (view === 'history') {
@@ -629,6 +754,10 @@ function requestDigitsEdit() {
 
 $('#timer-digits')?.addEventListener('click', requestDigitsEdit);
 $('#timer-edit-hint')?.addEventListener('click', requestDigitsEdit);
+$('#timer-stopped-hint')?.addEventListener('click', () => {
+  const id = runningActivityId(state);
+  if (id) openStoppedSheet(id);
+});
 
 $('#timer-digits')?.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && timerDigitsEditable()) {
@@ -662,18 +791,22 @@ function renderTimerDigits() {
   const editable = timerDigitsEditable();
   if (!act) {
     if (el) {
-      el.textContent = '00:00:00';
+      el.textContent = '0m';
       el.classList.remove('is-editable');
       el.tabIndex = -1;
     }
     if (label) label.textContent = 'Nenhuma atividade';
     if (status) status.hidden = true;
     if (hint) hint.hidden = true;
+    const stoppedHintEmpty = $('#timer-stopped-hint');
+    if (stoppedHintEmpty) stoppedHintEmpty.hidden = true;
     return;
   }
   const total = activityWeekTotal(state, act.id, currentWeekStart());
+  const running = isRunning(state, act.id);
+  const display = running ? fmt(total) : formatCompact(total);
   if (el) {
-    el.textContent = fmt(total);
+    el.textContent = display;
     el.classList.toggle('is-editable', editable);
     el.tabIndex = editable ? 0 : -1;
     el.setAttribute(
@@ -686,9 +819,10 @@ function renderTimerDigits() {
   if (label) label.textContent = act.name;
 
   const playBtn = $('#btn-play');
-  const running = isRunning(state, act.id);
+  const stoppedHint = $('#timer-stopped-hint');
   if (status) status.hidden = !running;
   if (hint) hint.hidden = !editable || digitsEditing;
+  if (stoppedHint) stoppedHint.hidden = !running;
 
   if (playBtn) {
     playBtn.setAttribute('aria-label', running ? 'Pausar' : 'Iniciar');
@@ -713,6 +847,28 @@ function renderRunningBar() {
   if (time) time.textContent = fmt(activityWeekTotal(state, act.id, currentWeekStart()));
 }
 
+function goalProgress(total, goal) {
+  const pct = goal > 0 ? Math.min(100, (total / goal) * 100) : 0;
+  let meta;
+  if (total > goal) meta = `de ${formatCompact(goal)} · +${formatCompact(total - goal)}`;
+  else if (total === goal) meta = `de ${formatCompact(goal)} · meta atingida`;
+  else meta = `de ${formatCompact(goal)} · faltam ${formatCompact(goal - total)}`;
+  return { pct, meta };
+}
+
+function paintActivityProgress(row, act, weekStart) {
+  const total = activityWeekTotal(state, act.id, weekStart);
+  const timeEl = row.querySelector('.fs-act-time');
+  if (timeEl) timeEl.textContent = formatCompact(total);
+  const goal = activityGoalSeconds(act);
+  if (!goal) return;
+  const { pct, meta } = goalProgress(total, goal);
+  const fill = row.querySelector('.fs-act-goal__fill');
+  const metaEl = row.querySelector('.fs-act-goal__meta');
+  if (fill) fill.style.width = `${pct}%`;
+  if (metaEl) metaEl.textContent = meta;
+}
+
 function renderActivityList() {
   const list = $('#activity-list');
   const empty = $('#timer-empty');
@@ -724,12 +880,15 @@ function renderActivityList() {
   if (!list) return;
   const ws = currentWeekStart();
   const signature = acts
-    .map(act => `${act.id}:${act.name}:${act.id === state.preferences.selectedActivityId}:${isRunning(state, act.id)}`)
+    .map(
+      act =>
+        `${act.id}:${act.name}:${act.id === state.preferences.selectedActivityId}:${isRunning(state, act.id)}:${activityGoalSeconds(act) || 0}`
+    )
     .join('|');
   if (list.dataset.sig === signature) {
     acts.forEach(act => {
-      const timeEl = list.querySelector(`[data-id="${act.id}"] .fs-act-time`);
-      if (timeEl) timeEl.textContent = fmt(activityWeekTotal(state, act.id, ws));
+      const row = list.querySelector(`[data-id="${act.id}"]`)?.closest('.fs-act-item');
+      if (row) paintActivityProgress(row, act, ws);
     });
     return;
   }
@@ -738,11 +897,19 @@ function renderActivityList() {
     .map(act => {
       const sel = act.id === state.preferences.selectedActivityId;
       const run = isRunning(state, act.id);
-      return `<li class="fs-act-item ${sel ? 'is-selected' : ''} ${run ? 'is-running' : ''}">
+      const total = activityWeekTotal(state, act.id, ws);
+      const goal = activityGoalSeconds(act);
+      const progress = goal ? goalProgress(total, goal) : null;
+      return `<li class="fs-act-item ${sel ? 'is-selected' : ''} ${run ? 'is-running' : ''} ${goal ? 'has-goal' : ''}">
         <button type="button" class="fs-act-play ${run ? 'is-running' : ''}" data-play="${act.id}" aria-label="${run ? 'Pausar' : 'Iniciar'} ${escapeHtml(act.name)}"><span class="fs-act-play__face">${run ? ICON_PAUSE_SM : ICON_PLAY_SM}</span></button>
-        <button type="button" class="fs-act-main" data-id="${act.id}">
+        <button type="button" class="fs-act-main ${goal ? 'has-goal' : ''}" data-id="${act.id}">
           <span class="fs-act-body"><span class="fs-act-name">${escapeHtml(act.name)}</span>${run ? '<span class="fs-act-dot" aria-hidden="true"></span>' : ''}</span>
-          <span class="fs-act-time fs-num">${fmt(activityWeekTotal(state, act.id, ws))}</span>
+          <span class="fs-act-time fs-num">${formatCompact(total)}</span>
+          ${
+            progress
+              ? `<span class="fs-act-goal"><span class="fs-act-goal__bar" aria-hidden="true"><span class="fs-act-goal__fill" style="width:${progress.pct}%"></span></span><span class="fs-act-goal__meta">${escapeHtml(progress.meta)}</span></span>`
+              : ''
+          }
         </button>
         <button type="button" class="fs-icon-btn fs-act-more" data-menu="${act.id}" aria-label="Mais ações">${ICON_MORE}</button>
       </li>`;
@@ -821,8 +988,17 @@ function renderHistory() {
   rows.sort((a, b) => a.act.name.localeCompare(b.act.name, 'pt-BR'));
 
   const sum = rows.reduce((n, r) => n + r.total, 0);
+  const hasRows = rows.length > 0;
   const totalEl = $('#hist-total');
-  if (totalEl) totalEl.textContent = fmt(sum);
+  const totalLabel = $('#hist-total-label');
+  const totalBlock = $('#hist-total-block');
+  if (totalEl) {
+    totalEl.textContent = formatCompact(sum);
+    totalEl.hidden = !hasRows;
+  }
+  if (totalLabel) totalLabel.hidden = !hasRows;
+  if (totalBlock) totalBlock.classList.toggle('is-empty', !hasRows);
+  if (filterBtn) filterBtn.hidden = !hasRows && state.preferences.historyActivityId === 'all';
 
   const mobileList = $('#hist-list');
   const empty = $('#hist-empty');
@@ -834,7 +1010,7 @@ function renderHistory() {
         r => `<li class="fs-hist-row">
           <button type="button" class="fs-hist-row__btn" data-adjust="${r.rec.id}" aria-label="Corrigir ${escapeHtml(r.act.name)}">
             <span class="fs-hist-row__name">${escapeHtml(r.act.name)}</span>
-            <span class="fs-hist-row__time fs-num">${fmt(r.total)}</span>
+            <span class="fs-hist-row__time fs-num">${formatCompact(r.total)}</span>
           </button>
         </li>`
       )
@@ -1014,6 +1190,29 @@ function renderSheet() {
         })
         .join('')}
     </ul>`;
+  } else if (sheetKind === 'stopped') {
+    if (title) title.textContent = 'Quando você parou?';
+    const elapsed = openSessionElapsedSeconds(state);
+    const presets = [5, 10, 15, 20, 30, 60].filter(min => min * 60 <= elapsed);
+    body.innerHTML = `
+      <ul class="fs-sheet-list">
+        <li><button type="button" data-ago="0">
+          <span class="fs-sheet-list__title">Agora</span>
+        </button></li>
+        ${presets
+          .map(
+            min => `<li><button type="button" data-ago="${min * 60}">
+              <span class="fs-sheet-list__title">Há ${min} min</span>
+            </button></li>`
+          )
+          .join('')}
+      </ul>
+      <div class="fs-stopped-custom">
+        <label>Outro intervalo (min)
+          <input type="number" id="stopped-custom-min" min="1" inputmode="numeric" />
+        </label>
+        <button type="button" id="stopped-custom-apply">Aplicar</button>
+      </div>`;
   }
   if (sheetShouldScroll) {
     sheetShouldScroll = false;

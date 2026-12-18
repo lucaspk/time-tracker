@@ -12,6 +12,19 @@ export function formatHms(totalSeconds) {
   return [h, m, sec].map(n => String(n).padStart(2, '0')).join(':');
 }
 
+/** Totais acumulados: 4h 20m, 5m, 30s. */
+export function formatCompact(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  if (m > 0) return `${m}m`;
+  if (sec > 0) return `${sec}s`;
+  return '0m';
+}
+
 export function parseHmsInput(h, m, sec) {
   const hi = Math.max(0, parseInt(h, 10) || 0);
   const mi = Math.max(0, parseInt(m, 10) || 0);

@@ -62,7 +62,7 @@ function migrateLegacy(raw) {
       if (!names.has(a.name.toLowerCase())) {
         const id = newId();
         const createdAt = nowISO();
-        state.activities.push({ id, name: a.name, createdAt, archivedAt: null });
+        state.activities.push({ id, name: a.name, createdAt, archivedAt: null, weeklyGoalSeconds: null });
         state.activityStatusEvents.push({
           activityId: id,
           status: 'active',
@@ -88,6 +88,12 @@ export function load(key) {
       if (migrated) return { state: migrated, error: null, migrated: true };
     }
     if (!data.preferences) data.preferences = emptyState().preferences;
+    if (Array.isArray(data.activities)) {
+      for (const act of data.activities) {
+        const n = act.weeklyGoalSeconds;
+        act.weeklyGoalSeconds = Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+      }
+    }
     const err = validateState(data);
     if (err) return { state: null, error: err };
     return { state: data, error: null };
@@ -113,6 +119,12 @@ export function exportJson(state) {
 
 export function parseImport(text) {
   const data = JSON.parse(text);
+  if (Array.isArray(data.activities)) {
+    for (const act of data.activities) {
+      const n = act.weeklyGoalSeconds;
+      act.weeklyGoalSeconds = Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    }
+  }
   const err = validateState(data);
   if (err) throw new Error(err);
   return data;

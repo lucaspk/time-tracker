@@ -21,6 +21,7 @@ A implementação futura utilizará Next.js, Vercel, Supabase e autenticação p
 - Utilizar a imagem dos wireframes fornecida como referência visual, não como obrigação de reproduzir elementos inconsistentes com esta especificação.
 3. Escopo funcional
 - Criar, renomear, arquivar e reativar atividades.
+- Definir uma meta semanal opcional por atividade.
 - Iniciar, pausar e retomar cronômetros.
 - Preservar o tempo acumulado ao fechar ou recarregar a página.
 - Identificar automaticamente a semana atual.
@@ -32,7 +33,7 @@ A implementação futura utilizará Next.js, Vercel, Supabase e autenticação p
 - Simular cenários temporais e estados de utilização em um painel de desenvolvimento separado.
 4. Conceitos do domínio
 Atividade
-Entidade permanente identificada por um ID e um nome, como Leitura, Estudos, System Design ou Projetos.
+Entidade permanente identificada por um ID e um nome, como Leitura, Estudos, System Design ou Projetos. Pode ter uma meta semanal opcional, em segundos, que vale para todas as semanas.
 Registro semanal
 Representa uma atividade em determinada semana. Existe no máximo um registro por atividade e data de início da semana.
 Sessão
@@ -43,7 +44,11 @@ Cronômetro
 Representação visual do tempo acumulado de uma atividade na semana atual. A atividade permanece; seu registro semanal é renovado.
 5. Regras de negócio
 5.1. Atividades
-- Criar uma atividade exige apenas seu nome.
+- Criar uma atividade exige o nome. A meta semanal é opcional no mesmo diálogo.
+- Meta zero ou omitida significa ausência de meta.
+- A meta mínima é 1 minuto e a máxima é 168 horas.
+- A meta pertence à atividade, não ao registro da semana, e pode ser alterada ou removida depois.
+- Renomear não pede meta.
 - Remover espaços excedentes no início e no fim do nome.
 - Impedir nomes vazios e duplicados, desconsiderando maiúsculas e minúsculas.
 - Gerar IDs estáveis, preferencialmente com crypto.randomUUID().
@@ -55,9 +60,12 @@ Representação visual do tempo acumulado de uma atividade na semana atual. A at
 - Reativar recupera o registro da semana atual, se existente, ou cria um novo.
 - Não implementar exclusão definitiva de atividades no fluxo normal.
 5.2. Cronômetros
-- Exibir o tempo no formato HH:MM:SS, permitindo mais de 24 horas.
+- O cronômetro em execução, no destaque e na barra de execução, usa HH:MM:SS, com mais de 24 horas.
+- Totais acumulados parados, na lista e no histórico, usam formato compacto: `4h 20m`, `5m`, `30s` abaixo de um minuto e `0m` em zero.
+- A correção manual continua em horas, minutos e segundos.
 - Iniciar cria uma sessão aberta com o timestamp atual.
-- Pausar encerra a sessão aberta.
+- Pausar encerra a sessão aberta no instante atual.
+- Com a sessão aberta, “Parei há…” encerra essa sessão em um instante passado. O término não pode ser anterior ao início. Isso altera a sessão; não cria ajuste de tempo.
 - Retomar cria uma nova sessão sem perder o tempo acumulado.
 - Apenas uma atividade pode estar em execução por vez.
 - Iniciar outra atividade pausa automaticamente a anterior e inicia a nova, utilizando o mesmo instante como fronteira.
@@ -99,28 +107,30 @@ Não haverá cron job real. Executar uma rotina idempotente de reconciliação t
 6. Telas e fluxos
 6.1. Cronômetros — tela principal
 Exibir:
-- Semana atual e intervalo de datas.
-- Nome da atividade selecionada.
-- Cronômetro em destaque.
-- Controle principal de iniciar, pausar ou retomar.
+- Intervalo de datas da semana atual.
+- Subtítulo com o número da semana e o aviso de reinício: `reinicia amanhã`, `reinicia domingo (N dias)` ou, no próprio domingo, `reinicia no próximo domingo`.
+- Nome da atividade selecionada e o total acumulado dela na semana. Esse número grande é o total da semana, não o da sessão.
+- Controle principal de iniciar, pausar ou retomar a atividade selecionada.
+- Com o cronômetro parado, atalho “Corrigir tempo da semana”. Com ele em execução, atalho “Parei há…”.
 - Lista das atividades ativas e seus tempos acumulados na semana.
-- Indicação inequívoca da atividade em execução, mesmo quando outra estiver selecionada.
+- Quando houver meta, barra de progresso e o texto `de X · faltam Y`, `meta atingida` ou `+Y`.
+- Fundo suave e botão de pausa preenchido na atividade em execução.
 - Ação de criar atividade.
-- Acesso contextual a renomeação, correção e arquivamento.
+- Menu contextual com renomear, definir ou alterar meta, corrigir tempo e arquivar.
 Ao abrir a aplicação, priorizar a atividade em execução; caso não exista, recuperar a última seleção válida. Se não houver atividades, mostrar estado vazio com ação de criação.
 
 A tela de cronômetros opera exclusivamente sobre a semana atual. Consultas a semanas anteriores pertencem ao histórico.
 6.2. Criação e edição de atividade
-Utilizar modal ou diálogo compacto contendo título, campo de nome, ação principal e cancelamento. Exibir erros de validação junto ao campo. Não solicitar cor, ícone, descrição, meta ou outros atributos obrigatórios.
+Utilizar uma folha compacta, ancorada na base em telas estreitas. Na criação: título, nome, meta semanal opcional em horas e minutos, ação principal e cancelamento. Na renomeação: apenas o nome. A alteração posterior da meta usa o mesmo tipo de folha, com opção de remover. Exibir erros junto ao campo. Não solicitar cor, ícone ou descrição.
 6.3. Histórico
 Exibir:
 - Seletor de ano, de 2026 a 2060, inclusive.
 - Seletor de semana, com número e intervalo de datas.
 - Filtro de atividade, incluindo atividades arquivadas e opção Todas as atividades.
-- Tempo total correspondente aos filtros aplicados.
-- Lista ou tabela com nome e tempo acumulado de cada atividade.
+- Tempo total correspondente aos filtros aplicados. Ocultar o total, e o filtro “Todas”, quando a semana não tiver registros visíveis. Manter o filtro se uma atividade específica estiver selecionada e a lista ficar vazia.
+- Lista com nome e tempo acumulado de cada atividade, no formato compacto.
 - Ação contextual para corrigir registros.
-- Estado vazio quando não existirem registros.
+- Estado vazio quando não existirem registros, sem o número `0m`.
 Selecionar inicialmente a semana atual. Ao alterar o ano, manter a semana selecionada se válida; caso contrário, selecionar uma semana válida e atualizar os resultados. Não criar registros futuros apenas por consultá-los.
 
 Não incluir gráficos, percentuais de participação, rankings ou indicadores de produtividade no MVP.
@@ -137,9 +147,9 @@ Não implementar conta, login, logout ou tela de OTP funcional. A aplicação de
 - Iniciar, pausar e retomar com um único toque quando a atividade estiver selecionada.
 - Evitar navegação profunda, confirmações desnecessárias e excesso de elementos.
 - Usar feedback claro e imediato para operações.
-- Não introduzir gamificação, metas, streaks, notificações motivacionais ou métricas de produtividade.
+- A meta semanal é uma referência opcional de progresso, não uma cobrança. Não introduzir streaks, rankings, notificações motivacionais ou pontuação de produtividade.
 7.2. Mobile
-- Cabeçalho compacto com a semana atual.
+- Cabeçalho com o intervalo da semana e o aviso de reinício. O uso principal é o Chrome no iPhone.
 - Cronômetro central em destaque e controles de fácil alcance.
 - Lista de atividades abaixo do cronômetro.
 - Navegação inferior com Cronômetros, Histórico e Configurações.
@@ -152,17 +162,20 @@ Não implementar conta, login, logout ou tela de OTP funcional. A aplicação de
 - Limitar a largura do conteúdo em monitores grandes.
 - Preservar os mesmos fluxos e regras da versão mobile.
 7.4. Design system
-Utilizar variáveis CSS semânticas e componentes consistentes. A paleta inicial segue os wireframes:
+Aparência alinhada às listas agrupadas do iOS, para uso no Chrome do iPhone. Variáveis CSS semânticas:
 Token	Claro	Escuro
-Background	#F8F9FB	#111318
-Surface	#FFFFFF	#1B1E25
-Text primary	#171923	#F4F4F5
-Text secondary	#6B7280	#A1A1AA
-Border	#E5E7EB	#2D313A
+Background	#F2F2F7	#000000
+Surface	#FFFFFF	#1C1C1E
+Text primary	#000000	#FFFFFF
+Text secondary	rgba(60, 60, 67, 0.6)	rgba(235, 235, 245, 0.6)
+Separator	rgba(60, 60, 67, 0.29)	rgba(84, 84, 88, 0.65)
 Accent	#6355A5	#A99AF5
-Error	#DC2626	#F87171
-- Tipografia: Geist, Inter ou fonte de sistema equivalente.
-- Números tabulares no cronômetro (font-variant-numeric: tabular-nums).
+- Tipografia do sistema: `system-ui`, que no iPhone é San Francisco. Sem webfont.
+- Título grande de 34 px. Barra de abas de 49 px mais a safe area, com o ícone ativo preenchido na cor de destaque.
+- Separadores finos, recuados até o texto da linha.
+- Diálogos em folha inferior no celular: controle segmentado, campos de tempo na mesma fileira e ações sempre visíveis.
+- Toque sem realce azul do WebKit, `touch-action: manipulation` e campos com pelo menos 16 px para não ampliar ao focar.
+- Números tabulares no cronômetro em execução (`font-variant-numeric: tabular-nums`).
 - Escala de espaçamento baseada em múltiplos de 4 px.
 - Iconografia linear consistente, preferencialmente SVG local.
 - Bordas discretas, sombras mínimas e uma cor predominante de destaque.
@@ -178,7 +191,8 @@ Utilizar uma única chave versionada, por exemplo foco-semanal:v1. Persistir um 
       "id": "activity-1",
       "name": "Leitura",
       "createdAt": "2026-12-13T13:00:00Z",
-      "archivedAt": null
+      "archivedAt": null,
+      "weeklyGoalSeconds": 18000
     }
   ],
   "activityStatusEvents": [
@@ -266,7 +280,12 @@ Na implementação definitiva, os design tokens, fluxos, regras de domínio, fix
 12. Critérios de aceitação e cenários de teste
 Cenário	Resultado esperado
 Primeiro acesso	Estado vazio com ação clara de criação
-Criar atividade	Aparece com tempo zero
+Criar atividade	Aparece com tempo zero; meta só se informada
+Meta semanal	Barra e restante; zero não cria meta
+Meta inválida	Rejeitada sem criar a atividade
+Parei há…	Sessão encerra no passado, sem ajuste
+Formato parado	Total compacto; segundos só no cronômetro ativo
+Semana sem registros	Histórico sem o total `0m`
 Nome duplicado	Operação rejeitada com feedback
 Iniciar, pausar e retomar	Tempo acumulado correto
 Alternar atividade em execução	Anterior pausada; nova iniciada
@@ -298,8 +317,8 @@ Priorizar testes das funções de cálculo temporal e reconciliação, além de 
 - APIs, backend, RLS, banco remoto e cron job real.
 - Sincronização entre dispositivos e garantias de concorrência entre abas.
 - PWA instalável, manifest e service worker: opcionais, somente se necessários para testar a experiência standalone no iOS.
-- Pomodoro, contagem regressiva, metas, rankings, streaks e gamificação.
-- Gráficos avançados, notificações, integrações externas e inteligência artificial.
+- Pomodoro, contagem regressiva, metas obrigatórias, rankings, streaks e gamificação.
+- Gráfico de semanas, faixa diária Dom–Sáb, notificações, integrações externas e inteligência artificial.
 14. Validação do experimento
 Utilizar o protótipo no cotidiano, preferencialmente durante duas ou três semanas, substituindo temporariamente o cronômetro do iOS e a planilha.
 
@@ -318,3 +337,16 @@ Entregar um protótipo funcional completo, com arquivos HTML, CSS e JS, README c
 Priorizar usabilidade e fidelidade comportamental. Não adicionar funcionalidades sem solicitação. Se houver conflito entre o wireframe e esta especificação, priorizar as regras de negócio e a usabilidade. Documentar decisões não especificadas e limitações encontradas.
 
 O protótipo não valida autenticação, segurança, sincronização remota ou disponibilidade de infraestrutura. O localStorage é específico da origem e do navegador e pode ser apagado; exportar dados regularmente durante o experimento.
+
+16. Decisões do protótipo
+Registradas em dezembro de 2026, depois do uso da interface no celular. A especificação de produto em `especificacao.md` incorpora as mesmas decisões.
+
+- O número grande é o total da semana da atividade selecionada. O play principal controla essa atividade.
+- Totais parados usam `4h 20m`. Segundos ficam no cronômetro que está correndo.
+- Meta semanal é opcional, por atividade, e aparece como barra e “faltam X”. Não há streak nem ranking.
+- O cabeçalho avisa quando a semana reinicia.
+- A linha em execução tem fundo suave. A correção continua no destaque e no menu.
+- “Parei há…” existe para a sessão esquecida aberta.
+- Semana sem registros não mostra o total zero.
+- A interface segue listas agrupadas do iOS, porque o uso é no Chrome do iPhone.
+- Não entram, por enquanto, cores por atividade, faixa diária e gráfico do histórico. Ajustes manuais são semanais e não têm um dia, então uma faixa diária mentiria depois de uma correção.

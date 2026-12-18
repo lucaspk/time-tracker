@@ -1160,17 +1160,164 @@ body.fs-root {
 }
 
 .fs-modal {
-  width: min(400px, 100%);
+  width: min(360px, 100%);
   background: var(--surface);
-  border-radius: 20px;
-  padding: 24px;
+  border-radius: 14px;
+  padding: 20px 16px 16px;
   box-shadow: var(--fs-card-shadow);
 }
 
 .fs-modal h3 {
-  margin: 0 0 16px;
-  font-size: 1.15rem;
+  margin: 0 0 14px;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--fs-ink);
+}
+
+.fs-modal__note {
+  margin: -6px 0 16px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.fs-modal-goal {
+  margin-top: 16px;
+}
+
+.fs-modal-goal .fs-modal__note {
+  margin: 0 0 10px;
+}
+
+.fs-modal-goal[hidden] {
+  display: none;
+}
+
+.fs-adjust-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.fs-adjust-preview span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.fs-adjust-preview strong {
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.fs-segment {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.fs-segment button {
+  flex: 1;
+  min-height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.fs-segment button.is-active {
+  background: var(--surface);
+  color: var(--fs-purple);
+  font-weight: 600;
+}
+
+.fs-time-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fs-time-fields--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.fs-time-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+}
+
+.fs-time-fields input {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 600;
+  -moz-appearance: textfield;
+}
+
+.fs-time-fields input::-webkit-outer-spin-button,
+.fs-time-fields input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+@media (max-width: 700px) {
+  .fs-overlay.is-open {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .fs-modal {
+    width: 100%;
+    max-height: min(92dvh, 720px);
+    overflow: auto;
+    border-radius: 16px 16px 0 0;
+    padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.fs-modal-remove {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 8px;
+  border: none;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
 }
 
 .fs-modal label {
@@ -1183,34 +1330,41 @@ body.fs-root {
 
 .fs-modal input[type="text"] {
   width: 100%;
+  min-height: 48px;
   padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-strong);
-  background: var(--input-bg);
+  border-radius: 10px;
+  border: none;
+  background: var(--bg);
   color: var(--text);
-  font-size: 1rem;
+  font-size: 17px;
 }
 
 .fs-modal-actions {
   display: flex;
-  gap: 10px;
-  margin-top: 20px;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 .fs-modal-actions button {
   flex: 1;
-  padding: 12px;
-  border-radius: 12px;
-  font-weight: 600;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 400;
   cursor: pointer;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
+  border: none;
+  background: var(--bg);
   color: var(--text);
 }
 
 .fs-modal-actions .fs-btn-primary {
   flex: 1;
   width: auto;
+  background: var(--fs-purple);
+  color: var(--fs-on-accent);
+  font-weight: 600;
 }
 
 .fs-icon-picker {
@@ -1878,6 +2032,95 @@ body.fs-root {
   background: var(--fs-press);
 }
 
+.fs-root .fs-act-item.is-running,
+.fs-root .fs-act-item.is-running.is-selected {
+  background: var(--fs-purple-soft);
+}
+
+.fs-root .fs-act-item.has-goal {
+  align-items: flex-start;
+}
+
+.fs-root .fs-act-item.has-goal .fs-act-play,
+.fs-root .fs-act-item.has-goal .fs-act-more {
+  margin-top: 8px;
+}
+
+.fs-root .fs-act-main.has-goal {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.fs-root .fs-act-goal {
+  flex: 1 0 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fs-root .fs-act-goal__bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fs-purple) 18%, transparent);
+  overflow: hidden;
+}
+
+.fs-root .fs-act-goal__fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: var(--fs-purple);
+}
+
+.fs-root .fs-act-goal__meta {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.fs-root .fs-stopped-custom {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 12px 16px 16px;
+}
+
+.fs-root .fs-stopped-custom label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.fs-root .fs-stopped-custom input {
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.fs-root .fs-stopped-custom button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--fs-purple);
+  color: var(--fs-on-accent);
+  font: inherit;
+  font-weight: 600;
+}
+
 .fs-root .fs-act-item.is-selected .fs-act-name {
   color: var(--fs-ink);
 }
@@ -2003,6 +2246,10 @@ body.fs-root {
   font-size: clamp(2.75rem, 12vw, 3.5rem);
   font-weight: 500;
   letter-spacing: -0.04em;
+}
+
+.fs-root .fs-history-total.is-empty {
+  margin: 4px 0 0;
 }
 
 .fs-root .fs-filter-btn {

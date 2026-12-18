@@ -6,7 +6,7 @@ import { reconcile } from './reconcile.js';
 
 function addActivity(state, name, createdAt) {
   const id = newId();
-  state.activities.push({ id, name, createdAt, archivedAt: null });
+  state.activities.push({ id, name, createdAt, archivedAt: null, weeklyGoalSeconds: null });
   state.activityStatusEvents.push({ activityId: id, status: 'active', occurredAt: createdAt });
   return id;
 }

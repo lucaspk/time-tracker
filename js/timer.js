@@ -55,6 +55,32 @@ export function pause(state, activityId) {
   return { ok: true };
 }
 
+export function openSessionElapsedSeconds(state, atMs = now()) {
+  const open = getOpenSession(state);
+  if (!open) return 0;
+  return Math.max(0, Math.floor((atMs - Date.parse(open.startedAt)) / 1000));
+}
+
+/** Encerra a sessão aberta em um instante passado, para o caso de ter esquecido de pausar. */
+export function pauseAgo(state, activityId, agoSeconds) {
+  const at = now();
+  reconcile(state, at);
+  if (runningActivityId(state) !== activityId) {
+    return { ok: false, error: 'A atividade não está em execução.' };
+  }
+  const open = getOpenSession(state);
+  if (!open) return { ok: false, error: 'Nenhuma sessão em andamento.' };
+  const ago = Math.max(0, Math.floor(Number(agoSeconds) || 0));
+  const start = Date.parse(open.startedAt);
+  const end = at - ago * 1000;
+  if (end < start) {
+    return { ok: false, error: 'A sessão começou depois disso.' };
+  }
+  open.endedAt = new Date(end).toISOString();
+  reconcile(state, at);
+  return { ok: true };
+}
+
 export function togglePlay(state, activityId) {
   reconcile(state);
   if (runningActivityId(state) === activityId) {
