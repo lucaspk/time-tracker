@@ -98,7 +98,10 @@
                     aria-label="Novo tempo no formato HH:MM:SS"
                   />
                 </div>
-                <p class="fs-timer-edit-hint" id="timer-edit-hint" hidden>Toque para corrigir</p>
+                <button type="button" class="fs-timer-edit-hint" id="timer-edit-hint" hidden>
+                  Corrigir tempo da semana
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                </button>
               </div>
               <button type="button" class="fs-round-btn fs-round-btn--primary" id="btn-play" aria-label="Iniciar">
                 <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -108,7 +111,10 @@
             <div>
               <h3 class="fs-panel-title">Atividades da semana</h3>
               <ul class="fs-group fs-act-list" id="activity-list"></ul>
-              <button type="button" class="fs-btn-ghost" id="btn-new-activity">Nova atividade</button>
+              <button type="button" class="fs-add-activity" id="btn-new-activity">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Nova atividade
+              </button>
             </div>
           </div>
         </section>

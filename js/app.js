@@ -620,12 +620,15 @@ function endDigitsEdit(commit) {
   renderActivityList();
 }
 
-$('#timer-digits')?.addEventListener('click', () => {
+function requestDigitsEdit() {
   if (timerDigitsEditable()) beginDigitsEdit();
   else if (state.preferences.selectedActivityId && runningActivityId(state) === state.preferences.selectedActivityId) {
     showToast('Pause o cronômetro para corrigir o tempo.', true);
   }
-});
+}
+
+$('#timer-digits')?.addEventListener('click', requestDigitsEdit);
+$('#timer-edit-hint')?.addEventListener('click', requestDigitsEdit);
 
 $('#timer-digits')?.addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && timerDigitsEditable()) {
@@ -676,7 +679,7 @@ function renderTimerDigits() {
     el.setAttribute(
       'aria-label',
       editable
-        ? `Tempo acumulado ${fmt(total)}. Toque para corrigir manualmente.`
+        ? `Tempo acumulado ${fmt(total)}. Corrigir tempo da semana.`
         : `Tempo acumulado ${fmt(total)}`
     );
   }
