@@ -1,9 +1,10 @@
 import { now } from './clock.js';
-import { recordTotalSeconds, formatHms as fmt, formatCompact, parseHmsInput, parseHmsString } from './time-math.js';
+import { weeklyTotalSeconds, formatHms as fmt, formatCompact, parseHmsInput, splitHms } from './time-math.js';
 import {
   formatWeekTitle,
   formatWeekDates,
   formatWeekResetHint,
+  weekNumberInYear,
   sundaysInYear,
   nextWeekStart,
   prevWeekStart,
@@ -18,8 +19,13 @@ import {
   STORAGE_KEY,
   STORAGE_KEY_DEV,
   emptyState,
+  loadAll,
+  replaceState,
+  hasHistoryWindow,
+  isComplete,
+  pendingBatches,
 } from './storage.js';
-import { reconcile, runningActivityId, getRecord, assertActivityPaused } from './reconcile.js';
+import { reconcile, runningActivityId, getRecord, assertActivityPaused, ensureWeeklyRecordsForWeek } from './reconcile.js';
 import {
   createActivity,
   renameActivity,
@@ -53,14 +59,21 @@ import {
   getCloudUser,
   pullCloudState,
   markCloudDirty,
-  readCloudMeta,
-  writeCloudMeta,
   scheduleCloudPush,
   flushCloudPush,
   cloudStatusText,
   cloudErrorMessage,
+  readSessionHint,
+  hasOfflineSession,
+  isNetworkOffline,
+  restoreCloudUser,
+  clearSessionHint,
+  fetchHistoryWindow,
+  fetchAllCloudData,
 } from './cloud.js';
 import { registerPwa } from './pwa.js';
+import { recordGoalSeconds, matchingActivityIds } from './model.js';
+import { ACTIVITY_ICONS, activityLook, lookStyle } from './appearance.js';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -71,14 +84,23 @@ const storageKey = DEV ? STORAGE_KEY_DEV : STORAGE_KEY;
 
 let state = null;
 let persistError = null;
+let syncError = null;
 let cloudReady = false;
-let applyingRemote = false;
 let authError = null;
 let tickTimer = null;
 let boundaryTimer = null;
 let digitsEditing = false;
+let focusMode = false;
+let ringTicksReady = false;
 let sheetKind = null;
 let sheetShouldScroll = false;
+let localWrites = Promise.resolve(true);
+let stateRevision = 0;
+let historyRequest = 0;
+let syncPromise = null;
+let initPromise = null;
+let localSaving = 0;
+let lastRenderedWeek = null;
 let goalTargetId = null;
 let stoppedTargetId = null;
 
@@ -103,62 +125,53 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function persistLocal() {
-  const ok = save(storageKey, state);
-  if (!ok) {
-    persistError = 'Não foi possível salvar. Verifique o espaço do navegador.';
-    showToast(persistError, true);
-    return false;
-  }
-  persistError = null;
-  return true;
+function renderSyncStatus() {
+  const badge = $('#sync-status');
+  if (!badge) return;
+  badge.hidden = DEV || !state;
+  badge.textContent = persistError ? 'Falha ao salvar neste aparelho' : localSaving ? 'Salvando neste aparelho…' : syncError ? 'Falha ao sincronizar. Dados salvos neste aparelho.' : cloudStatusText();
+  badge.classList.toggle('is-error', Boolean(persistError || syncError));
 }
 
 function persist({ immediate = false } = {}) {
-  try {
-    reconcile(state, now());
-    if (!persistLocal()) return false;
-    if (!DEV && cloudReady && !applyingRemote) {
-      markCloudDirty();
-      scheduleCloudPush(() => state, err => showToast(cloudErrorMessage(err), true), { immediate });
-    }
-    return true;
-  } catch (e) {
-    persistError = e.message || 'Erro ao salvar.';
-    showToast(persistError, true);
-    return false;
-  }
+  if (!state) return Promise.resolve(false);
+  let snapshot;
+  try { reconcile(state, now()); snapshot = structuredClone(state); }
+  catch (error) { showToast(error.message, true); return Promise.resolve(false); }
+  stateRevision += 1;
+  localSaving += 1;
+  renderSyncStatus();
+  const write = localWrites.catch(() => false).then(async () => {
+    try {
+      await save(storageKey, snapshot);
+      persistError = null;
+      if (!DEV && (await pendingBatches(storageKey)).length) {
+        markCloudDirty();
+        if (cloudReady && getCloudUser()) scheduleCloudPush(() => state, error => { showToast(cloudErrorMessage(error), true); renderSyncStatus(); }, { immediate });
+      }
+      return true;
+    } catch (error) {
+      persistError = error.message || 'Não foi possível salvar no aparelho.';
+      showToast(persistError, true);
+      return false;
+    } finally { localSaving -= 1; renderSyncStatus(); }
+  });
+  localWrites = write;
+  return write;
 }
 
-function persistDurable() {
-  return persist({ immediate: true });
-}
+function persistDurable() { return persist({ immediate: true }); }
 
 function flushOnLeave() {
   if (!state) return;
-  try {
-    reconcile(state, now());
-    persistLocal();
-  } catch {
-    /* keep going: local write is best-effort on leave */
-  }
-  if (!DEV && cloudReady) {
-    flushCloudPush(() => state).catch(() => {});
-  }
-}
-
-function hasLocalRecords(data) {
-  return Boolean(
-    data &&
-      ((data.activities && data.activities.length) ||
-        (data.sessions && data.sessions.length) ||
-        (data.timeAdjustments && data.timeAdjustments.length))
-  );
+  // Every action already saves locally; this is an additional best-effort flush.
+  persistDurable().then(ok => { if (ok && !DEV && cloudReady) return flushCloudPush(() => state); }).catch(() => {});
 }
 
 function applyLoadedState(next) {
   state = next;
   reconcile(state, now());
+  if (state.preferences.view === 'history' && state.preferences.historyWeekStart <= currentWeekStart()) ensureWeeklyRecordsForWeek(state, state.preferences.historyWeekStart);
   resolveSelection(state);
   writeThemePreference(state.preferences.theme);
   applyTheme(state.preferences.theme || 'system');
@@ -166,36 +179,23 @@ function applyLoadedState(next) {
 }
 
 async function syncFromCloud() {
-  if (DEV || !getCloudUser() || !state) return;
-  try {
-    const remote = await pullCloudState();
-    const meta = readCloudMeta();
-    if (meta.dirty) {
+  if (DEV || !getCloudUser() || !state || isNetworkOffline()) return;
+  if (syncPromise) return syncPromise;
+  syncPromise = (async () => {
+    syncError = null;
+    try {
+      if (!await localWrites) throw new Error('Salve os dados locais antes de sincronizar.');
       await flushCloudPush(() => state);
-      return;
-    }
-
-    if (!remote) {
-      if (hasLocalRecords(state)) {
-        markCloudDirty();
-        await flushCloudPush(() => state);
-      }
-      return;
-    }
-
-    applyingRemote = true;
-    applyLoadedState(remote.state);
-    persistLocal();
-    applyingRemote = false;
-    writeCloudMeta({
-      updatedAt: remote.updatedAt || meta.updatedAt,
-      dirty: false,
-      lastSyncedAt: remote.updatedAt || meta.lastSyncedAt,
-    });
-  } catch (err) {
-    applyingRemote = false;
-    showToast(cloudErrorMessage(err), true);
-  }
+      const revision = stateRevision;
+      const remote = await pullCloudState();
+      await localWrites;
+      if (remote && revision === stateRevision) applyLoadedState(remote.state);
+      await persistDurable();
+      await flushCloudPush(() => state);
+    } catch (error) { syncError = error.message; showToast(cloudErrorMessage(error), true); }
+    finally { syncPromise = null; renderSyncStatus(); }
+  })();
+  return syncPromise;
 }
 
 function showToast(msg, isError) {
@@ -213,23 +213,19 @@ function showToast(msg, isError) {
   }, 4000);
 }
 
-function initState() {
-  const result = load(storageKey);
-  if (result.error && !result.state) {
-    showToast(result.error, true);
-    applyLoadedState(emptyState());
-  } else {
-    applyLoadedState(result.state || emptyState());
-  }
-  persistLocal();
-  if (result.recovered) showToast('Os dados locais foram recuperados do backup.');
+async function initState() {
+  if (!initPromise) initPromise = load(storageKey).then(result => applyLoadedState(result.state)).finally(() => { initPromise = null; });
+  await initPromise;
 }
 
 function setView(view) {
   sheetKind = null;
+  if (view !== 'timer') focusMode = false;
   state.preferences.view = view;
   state.preferences.settingsSub = null;
-  if (view === 'history') reconcile(state, now());
+  if (view === 'history') {
+    setHistoryWeek(state.preferences.historyWeekStart);
+  }
   render();
   persist();
 }
@@ -242,13 +238,16 @@ function startTimers() {
       renderTimerDigits();
       renderActivityList();
       renderRunningBar();
+      renderSyncStatus();
+      if (state.preferences.view === 'history') renderHistory();
     }
   }, 250);
+  lastRenderedWeek = currentWeekStart();
   boundaryTimer = setInterval(() => {
     if (!state) return;
-    const before = currentWeekStart();
     reconcile(state, now());
-    if (currentWeekStart() !== before) {
+    if (currentWeekStart() !== lastRenderedWeek) {
+      lastRenderedWeek = currentWeekStart();
       render();
       persist();
     } else if (state.preferences.view === 'timer') {
@@ -257,7 +256,7 @@ function startTimers() {
   }, 15000);
 }
 
-document.addEventListener('visibilitychange', () => {
+document.addEventListener('visibilitychange', async () => {
   if (!state) return;
   if (document.visibilityState === 'hidden') {
     flushOnLeave();
@@ -265,7 +264,7 @@ document.addEventListener('visibilitychange', () => {
   }
   reconcile(state, now());
   resolveSelection(state);
-  persistLocal();
+  await persistDurable();
   render();
   syncFromCloud().then(() => {
     if (state) render();
@@ -276,21 +275,30 @@ window.addEventListener('pagehide', flushOnLeave);
 document.addEventListener('freeze', flushOnLeave);
 
 window.addEventListener('online', () => {
-  if (!state || DEV) return;
-  flushCloudPush(() => state).catch(err => showToast(cloudErrorMessage(err), true));
+  renderOfflineBanner();
+  if (DEV) return;
+  restoreCloudUser()
+    .then(user => {
+      if (!user) {
+        if (hasOfflineSession()) {
+          clearSessionHint();
+          cloudReady = false;
+          state = null;
+          showLogin('Entre de novo para sincronizar.');
+        }
+        return;
+      }
+      if (!state) return startLocalSession().then(syncFromCloud);
+      return syncFromCloud().then(() => {
+        if (state) render();
+      });
+    })
+    .catch(err => showToast(cloudErrorMessage(err), true));
 });
 
-window.addEventListener('storage', e => {
-  if (e.key === storageKey && e.newValue) {
-    try {
-      const data = JSON.parse(e.newValue);
-      state = data;
-      reconcile(state, now());
-      render();
-    } catch {
-      /* ignore */
-    }
-  }
+window.addEventListener('offline', () => {
+  renderOfflineBanner();
+  if (state) render();
 });
 
 /* ——— Modais ——— */
@@ -301,8 +309,15 @@ function openNameModal(mode, activityId = null, initialName = '') {
   modalMode = mode;
   modalTargetId = activityId;
   $('#modal-title').textContent =
-    mode === 'create' ? 'Nova atividade' : mode === 'rename' ? 'Renomear atividade' : 'Atividade';
+    mode === 'create' ? 'Nova atividade' : mode === 'rename' ? 'Editar atividade' : 'Atividade';
   $('#modal-name').value = initialName;
+  const act = activityId ? findActivity(state, activityId) : null;
+  const selectedIcon = ACTIVITY_ICONS.some(option => option.id === act?.icon) ? act.icon : 'auto';
+  const options = [{ id: 'auto', label: 'Automático', icon: activityLook({ name: initialName }).icon }, ...ACTIVITY_ICONS];
+  $('#modal-icons').innerHTML = options.map(option => `<label class="fs-icon-option">
+    <input type="radio" name="activity-icon" value="${option.id}" ${option.id === selectedIcon ? 'checked' : ''} />
+    <span class="fs-icon-option__face"><span ${option.id === 'auto' ? 'id="modal-auto-icon"' : ''}>${option.icon}</span><span>${option.label}</span></span>
+  </label>`).join('');
   $('#modal-error').textContent = '';
   const goalBlock = $('#modal-goal');
   if (goalBlock) goalBlock.hidden = mode !== 'create';
@@ -364,6 +379,10 @@ function applyStoppedAgo(agoSeconds) {
 }
 
 $('#modal-cancel')?.addEventListener('click', closeModal);
+$('#modal-name')?.addEventListener('input', () => {
+  const preview = $('#modal-auto-icon');
+  if (preview) preview.innerHTML = activityLook({ name: $('#modal-name').value }).icon;
+});
 $('#fs-modal')?.addEventListener('click', e => {
   if (e.target === $('#fs-modal')) closeModal();
 });
@@ -404,6 +423,9 @@ $('#modal-create')?.addEventListener('click', () => {
     $('#modal-error').textContent = result.error;
     return;
   }
+  const act = findActivity(state, modalMode === 'create' ? result.id : modalTargetId);
+  const icon = $('#modal-icons input:checked')?.value;
+  act.icon = ACTIVITY_ICONS.some(option => option.id === icon) ? icon : null;
   closeModal();
   render();
   persist();
@@ -411,54 +433,52 @@ $('#modal-create')?.addEventListener('click', () => {
 
 let adjustRecordId = null;
 
+function fillAdjustFields(totalSeconds) {
+  const parts = splitHms(totalSeconds);
+  $('#adjust-h').value = String(parts.h).padStart(2, '0');
+  $('#adjust-m').value = String(parts.m).padStart(2, '0');
+  $('#adjust-s').value = String(parts.sec).padStart(2, '0');
+}
+
+function readAdjustTotal() {
+  return parseHmsInput($('#adjust-h').value, $('#adjust-m').value, $('#adjust-s').value);
+}
+
 function openAdjustModal(weeklyRecordId) {
   adjustRecordId = weeklyRecordId;
   const rec = state.weeklyRecords.find(r => r.id === weeklyRecordId);
   const act = rec ? findActivity(state, rec.activityId) : null;
-  const total = rec ? recordTotalSeconds(rec.id, state.sessions, state.timeAdjustments) : 0;
-  $('#adjust-title').textContent = act ? `Corrigir: ${act.name}` : 'Corrigir tempo';
-  $('#adjust-current').textContent = fmt(total);
-  $('#adjust-h').value = '0';
-  $('#adjust-m').value = '0';
-  $('#adjust-s').value = '0';
+  const total = rec ? weeklyTotalSeconds(state, rec.id) : 0;
+  $('#adjust-title').textContent = act ? `Ajustar tempo de ${act.name}` : 'Ajustar tempo';
+  fillAdjustFields(total);
   $('#adjust-error').textContent = '';
-  setAdjustSign(1);
   $('#fs-adjust-modal').classList.add('is-open');
-}
-
-function setAdjustSign(sign) {
-  const value = String(sign);
-  const input = $('#adjust-sign');
-  if (input) input.value = value;
-  $$('#fs-adjust-modal [data-sign]').forEach(btn => {
-    const on = btn.dataset.sign === value;
-    btn.classList.toggle('is-active', on);
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  });
-  updateAdjustPreview();
 }
 
 function updateAdjustPreview() {
   const rec = state.weeklyRecords.find(r => r.id === adjustRecordId);
   if (!rec) return;
-  const total = recordTotalSeconds(rec.id, state.sessions, state.timeAdjustments);
-  const sign = +$('#adjust-sign').value;
-  const delta = sign * parseHmsInput($('#adjust-h').value, $('#adjust-m').value, $('#adjust-s').value);
-  $('#adjust-result').textContent = fmt(Math.max(0, total + delta));
-  $('#adjust-error').textContent = total + delta < 0 ? 'O total ficaria negativo.' : '';
+  const next = readAdjustTotal();
+  $('#adjust-error').textContent = next < 0 ? 'O total ficaria negativo.' : '';
 }
 
 ['adjust-h', 'adjust-m', 'adjust-s'].forEach(id => {
   $('#' + id)?.addEventListener('input', updateAdjustPreview);
 });
-$$('#fs-adjust-modal [data-sign]').forEach(btn => {
-  btn.addEventListener('click', () => setAdjustSign(btn.dataset.sign));
+$$('#fs-adjust-modal [data-adjust-delta]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    fillAdjustFields(Math.max(0, readAdjustTotal() + Number(btn.dataset.adjustDelta)));
+    updateAdjustPreview();
+  });
 });
 
 $('#adjust-cancel')?.addEventListener('click', () => $('#fs-adjust-modal').classList.remove('is-open'));
 $('#adjust-confirm')?.addEventListener('click', () => {
-  const sign = +$('#adjust-sign').value;
-  const delta = sign * parseHmsInput($('#adjust-h').value, $('#adjust-m').value, $('#adjust-s').value);
+  const rec = state.weeklyRecords.find(r => r.id === adjustRecordId);
+  if (!rec) return;
+  const current = weeklyTotalSeconds(state, rec.id);
+  const next = readAdjustTotal();
+  const delta = next - current;
   if (!delta) {
     $('#fs-adjust-modal').classList.remove('is-open');
     return;
@@ -526,7 +546,7 @@ function openActivityMenu(id, anchor) {
   }
   const running = isRunning(state, id);
   const items = [
-    { label: 'Renomear', action: () => openNameModal('rename', id, act.name) },
+    { label: 'Editar atividade', action: () => openNameModal('rename', id, act.name) },
     {
       label: activityGoalSeconds(act) ? 'Alterar meta semanal' : 'Definir meta semanal',
       action: () => openGoalModal(id),
@@ -597,6 +617,15 @@ document.addEventListener('click', e => {
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if ($('#fs-adjust-modal')?.classList.contains('is-open')) {
+    $('#fs-adjust-modal').classList.remove('is-open');
+    return;
+  }
+  if (focusMode) {
+    focusMode = false;
+    render();
+    return;
+  }
   if ($('#fs-goal-modal')?.classList.contains('is-open')) {
     closeGoalModal();
     return;
@@ -627,27 +656,36 @@ function historyWeekBounds() {
   return { first, last: lastWeeks[lastWeeks.length - 1] };
 }
 
-function setHistoryWeek(weekStart) {
+async function setHistoryWeek(weekStart) {
   const { first, last } = historyWeekBounds();
   if (weekStart < first || weekStart > last) return;
-  state.preferences.historyWeekStart = weekStart;
-  state.preferences.historyYear = weekYear(weekStart);
-  sheetKind = null;
-  reconcile(state, now());
-  render();
-  persist();
+  const token = ++historyRequest;
+  const loading = $('#hist-loading');
+  if (loading) { loading.hidden = false; loading.textContent = 'Carregando semanas…'; }
+  try {
+    if (!await persistDurable()) throw new Error('Não foi possível salvar antes de trocar a semana.');
+    if (!DEV && !isNetworkOffline()) {
+      await flushCloudPush(() => state);
+      await fetchHistoryWindow(weekStart);
+    } else if (!await hasHistoryWindow(storageKey, weekStart)) {
+      throw new Error('Essas semanas ainda não estão disponíveis offline. Conecte para carregá-las.');
+    }
+    if (token !== historyRequest || state.preferences.view !== 'history') return;
+    await localWrites;
+    const result = await load(storageKey, { historyWeekStart: weekStart });
+    applyLoadedState(result.state);
+    sheetKind = null;
+    render();
+    await persist();
+  } catch (error) { showToast(cloudErrorMessage(error), true); }
+  finally { if (loading && token === historyRequest) loading.hidden = true; }
 }
 
 function setHistoryYear(year) {
   if (year < HISTORY_YEAR_MIN || year > HISTORY_YEAR_MAX) return;
-  state.preferences.historyYear = year;
   const weeks = sundaysInYear(year);
-  if (!weeks.includes(state.preferences.historyWeekStart)) {
-    state.preferences.historyWeekStart = weeks[weeks.length - 1] || currentWeekStart();
-  }
-  reconcile(state, now());
-  render();
-  persist();
+  const current = state.preferences.historyWeekStart;
+  return setHistoryWeek(weeks.includes(current) ? current : weeks.at(-1));
 }
 
 function closeSheet() {
@@ -715,42 +753,45 @@ $('#sheet-body')?.addEventListener('click', e => {
 });
 
 /* Export / import */
-$('#btn-export')?.addEventListener('click', () => {
-  reconcile(state, now());
-  const blob = new Blob([exportJson(state)], { type: 'application/json' });
+async function completeBackup() {
+  if (!await persistDurable()) throw new Error('Não foi possível salvar os dados locais.');
+  if (!DEV && !isNetworkOffline()) { await flushCloudPush(() => state); await fetchAllCloudData(); }
+  else if (!DEV && !await isComplete(storageKey)) throw new Error('Conecte à internet para exportar todo o histórico, incluindo semanas não carregadas.');
+  await localWrites;
+  return loadAll(storageKey);
+}
+
+function downloadBackup(data) {
+  const blob = new Blob([exportJson(data)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `foco-semanal-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `focus-v2-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$('#btn-export')?.addEventListener('click', async () => {
+  try { downloadBackup(await completeBackup()); }
+  catch (error) { showToast(error.message, true); }
 });
-
 $('#btn-import')?.addEventListener('click', () => $('#import-file').click());
-
 $('#import-file')?.addEventListener('change', async e => {
-  const file = e.target.files?.[0];
-  e.target.value = '';
+  const file = e.target.files?.[0]; e.target.value = '';
   if (!file) return;
   try {
-    const text = await file.text();
-    const data = parseImport(text);
-    if (
-      !confirm(
-        'Substituir todos os dados atuais pelo conteúdo do arquivo? Recomendamos exportar antes.'
-      )
-    )
-      return;
-    if (confirm('Exportar uma cópia dos dados atuais agora?')) $('#btn-export').click();
-    state = data;
-    reconcile(state, now());
-    resolveSelection(state);
-    applyTheme(state.preferences.theme);
+    const data = parseImport(await file.text());
+    if (!confirm('Substituir todos os dados atuais pelo conteúdo do arquivo?')) return;
+    if (!DEV && isNetworkOffline()) throw new Error('Conecte à internet antes de restaurar um backup.');
+    const before = await completeBackup();
+    if (confirm('Exportar uma cópia dos dados atuais antes de substituir?')) downloadBackup(before);
+    await replaceState(storageKey, data);
+    const result = await load(storageKey);
+    applyLoadedState(result.state);
     render();
-    persist();
-    showToast('Dados importados.');
-  } catch (err) {
-    showToast(err.message || 'Arquivo inválido.', true);
-  }
+    await persistDurable();
+    if (!DEV) { markCloudDirty(); await flushCloudPush(() => state); }
+    showToast('Backup restaurado.');
+  } catch (error) { showToast(error.message || 'Arquivo inválido.', true); }
 });
 
 /* Render */
@@ -766,7 +807,7 @@ function renderTopbar() {
   if (view === 'timer') {
     const ws = currentWeekStart();
     title.textContent = formatWeekDates(ws);
-    if (subtitle) subtitle.textContent = `${formatWeekTitle(ws)} · ${formatWeekResetHint()}`;
+    if (subtitle) subtitle.textContent = `Semana atual · ${formatWeekResetHint()}`;
     return;
   }
   if (view === 'history') {
@@ -784,108 +825,81 @@ function timerDigitsEditable() {
   return runningActivityId(state) !== id;
 }
 
-function beginDigitsEdit() {
+function openSelectedAdjust() {
   const id = state.preferences.selectedActivityId;
-  if (!id || !timerDigitsEditable()) {
-    if (id && runningActivityId(state) === id) {
-      showToast('Pause o cronômetro para corrigir o tempo.', true);
-    }
+  if (!id) return;
+  if (!timerDigitsEditable()) {
+    showToast('Pause o cronômetro para corrigir o tempo.', true);
     return;
   }
   reconcile(state, now());
-  const total = activityWeekTotal(state, id, currentWeekStart());
-  const p = $('#timer-digits');
-  const input = $('#timer-digits-input');
-  if (!p || !input) return;
-  digitsEditing = true;
-  input.value = fmt(total);
-  p.hidden = true;
-  input.hidden = false;
-  const hint = $('#timer-edit-hint');
-  if (hint) hint.hidden = true;
-  input.focus();
-  input.select();
-}
-
-function endDigitsEdit(commit) {
-  if (!digitsEditing) return;
-  digitsEditing = false;
-  const input = $('#timer-digits-input');
-  const p = $('#timer-digits');
-  input.hidden = true;
-  p.hidden = false;
-
-  if (!commit) {
-    renderTimerDigits();
-    return;
-  }
-
-  const id = state.preferences.selectedActivityId;
-  if (!id) {
-    renderTimerDigits();
-    return;
-  }
-  const parsed = parseHmsString(input.value);
-  if (parsed === null) {
-    showToast('Use o formato HH:MM:SS.', true);
-    renderTimerDigits();
-    return;
-  }
   const rec = getRecord(state, id, currentWeekStart());
   if (!rec) {
     showToast('Registro da semana não encontrado.', true);
-    renderTimerDigits();
     return;
   }
-  const current = activityWeekTotal(state, id, currentWeekStart());
-  const delta = parsed - current;
-  if (delta !== 0) {
-    const result = addTimeAdjustment(state, rec.id, delta);
-    if (!result.ok) {
-      showToast(result.error, true);
-      renderTimerDigits();
-      return;
-    }
-    persistDurable();
-  }
-  renderTimerDigits();
-  renderActivityList();
+  openAdjustModal(rec.id);
 }
 
 function requestDigitsEdit() {
-  if (timerDigitsEditable()) beginDigitsEdit();
-  else if (state.preferences.selectedActivityId && runningActivityId(state) === state.preferences.selectedActivityId) {
-    showToast('Pause o cronômetro para corrigir o tempo.', true);
-  }
+  openSelectedAdjust();
 }
 
 $('#timer-digits')?.addEventListener('click', requestDigitsEdit);
-$('#timer-edit-hint')?.addEventListener('click', requestDigitsEdit);
+$('#timer-edit-btn')?.addEventListener('click', requestDigitsEdit);
 $('#timer-stopped-hint')?.addEventListener('click', () => {
   const id = runningActivityId(state);
   if (id) openStoppedSheet(id);
 });
 
-$('#timer-digits')?.addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && timerDigitsEditable()) {
-    e.preventDefault();
-    beginDigitsEdit();
-  }
+$('#btn-focus')?.addEventListener('click', () => {
+  focusMode = true;
+  render();
+});
+$('#btn-unfocus')?.addEventListener('click', () => {
+  focusMode = false;
+  render();
 });
 
-$('#timer-digits-input')?.addEventListener('keydown', e => {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    endDigitsEdit(true);
-  } else if (e.key === 'Escape') {
-    e.preventDefault();
-    endDigitsEdit(false);
-  }
-});
+$('#btn-export-row')?.addEventListener('click', () => $('#btn-export').click());
+$('#btn-import-row')?.addEventListener('click', () => $('#btn-import').click());
 
-$('#timer-digits-input')?.addEventListener('blur', () => {
-  if (digitsEditing) endDigitsEdit(true);
-});
+function ensureRingTicks() {
+  const group = $('#timer-ring-ticks');
+  if (!group || ringTicksReady) return;
+  const ticks = [];
+  for (let i = 0; i < 60; i++) {
+    const angle = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    const inner = i % 5 === 0 ? 118 : 122;
+    const outer = 132;
+    const x1 = 140 + Math.cos(angle) * inner;
+    const y1 = 140 + Math.sin(angle) * inner;
+    const x2 = 140 + Math.cos(angle) * outer;
+    const y2 = 140 + Math.sin(angle) * outer;
+    ticks.push(`<line class="fs-ring__tick" data-tick="${i}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`);
+  }
+  group.innerHTML = ticks.join('');
+  ringTicksReady = true;
+}
+
+function paintRing(total, goal) {
+  ensureRingTicks();
+  const ratio = goal > 0 ? Math.min(1, total / goal) : 0;
+  const onCount = Math.round(ratio * 60);
+  $$('#timer-ring-ticks .fs-ring__tick').forEach((tick, i) => {
+    tick.classList.toggle('is-on', goal > 0 && i < onCount);
+  });
+}
+
+function formatTimerFace(total, running) {
+  if (running) return fmt(total);
+  const { h, m } = splitHms(total);
+  if (h > 0) {
+    return `<span>${h}</span><span class="fs-timer-digits__unit">h</span><span>${String(m).padStart(2, '0')}</span><span class="fs-timer-digits__unit">min</span>`;
+  }
+  if (m > 0) return `<span>${m}</span><span class="fs-timer-digits__unit">min</span>`;
+  return `<span>${formatCompact(total)}</span>`;
+}
 
 function renderTimerDigits() {
   if (digitsEditing) return;
@@ -894,26 +908,31 @@ function renderTimerDigits() {
   const el = $('#timer-digits');
   const label = $('#timer-activity-name');
   const status = $('#timer-status');
-  const hint = $('#timer-edit-hint');
+  const pencil = $('#timer-edit-btn');
+  const goalEl = $('#timer-goal');
+  const iconEl = $('#timer-icon');
   const editable = timerDigitsEditable();
   if (!act) {
     if (el) {
-      el.textContent = '0m';
+      el.textContent = '0min';
       el.classList.remove('is-editable');
       el.tabIndex = -1;
     }
     if (label) label.textContent = 'Nenhuma atividade';
     if (status) status.hidden = true;
-    if (hint) hint.hidden = true;
+    if (pencil) pencil.hidden = true;
+    if (goalEl) goalEl.hidden = true;
     const stoppedHintEmpty = $('#timer-stopped-hint');
     if (stoppedHintEmpty) stoppedHintEmpty.hidden = true;
+    paintRing(0, 0);
     return;
   }
   const total = activityWeekTotal(state, act.id, currentWeekStart());
   const running = isRunning(state, act.id);
-  const display = running ? fmt(total) : formatCompact(total);
+  const goal = activityGoalSeconds(act);
+  const look = activityLook(act);
   if (el) {
-    el.textContent = display;
+    el.innerHTML = formatTimerFace(total, running);
     el.classList.toggle('is-editable', editable);
     el.tabIndex = editable ? 0 : -1;
     el.setAttribute(
@@ -924,11 +943,26 @@ function renderTimerDigits() {
     );
   }
   if (label) label.textContent = act.name;
+  if (iconEl) {
+    iconEl.innerHTML = look.icon;
+    iconEl.style.cssText = lookStyle(act.id);
+  }
+  if (goalEl) {
+    if (goal) {
+      const pct = Math.round((total / goal) * 100);
+      goalEl.hidden = false;
+      goalEl.textContent = `Meta de ${formatCompact(goal)} · ${pct}%`;
+    } else {
+      goalEl.hidden = true;
+      goalEl.textContent = '';
+    }
+  }
+  paintRing(total, goal);
 
   const playBtn = $('#btn-play');
   const stoppedHint = $('#timer-stopped-hint');
   if (status) status.hidden = !running;
-  if (hint) hint.hidden = !editable || digitsEditing;
+  if (pencil) pencil.hidden = !editable;
   if (stoppedHint) stoppedHint.hidden = !running;
 
   if (playBtn) {
@@ -976,6 +1010,24 @@ function paintActivityProgress(row, act, weekStart) {
   if (metaEl) metaEl.textContent = meta;
 }
 
+function historyWeekTotal(weekStart, activityId) {
+  const ids = matchingActivityIds(state, activityId);
+  return state.weeklyRecords
+    .filter(r => r.weekStart === weekStart && (!ids || ids.has(r.activityId)))
+    .reduce((sum, rec) => sum + weeklyTotalSeconds(state, rec.id), 0);
+}
+
+function recentHistoryWeeks(selectedWeek) {
+  const { first } = historyWeekBounds();
+  const weeks = [];
+  let cur = selectedWeek;
+  for (let i = 0; i < 8 && cur >= first; i++) {
+    weeks.unshift(cur);
+    cur = prevWeekStart(cur);
+  }
+  return weeks;
+}
+
 function renderActivityList() {
   const list = $('#activity-list');
   const empty = $('#timer-empty');
@@ -989,7 +1041,7 @@ function renderActivityList() {
   const signature = acts
     .map(
       act =>
-        `${act.id}:${act.name}:${act.id === state.preferences.selectedActivityId}:${isRunning(state, act.id)}:${activityGoalSeconds(act) || 0}`
+        `${act.id}:${act.name}:${act.icon || 'auto'}:${act.id === state.preferences.selectedActivityId}:${isRunning(state, act.id)}:${activityGoalSeconds(act) || 0}`
     )
     .join('|');
   if (list.dataset.sig === signature) {
@@ -1007,8 +1059,10 @@ function renderActivityList() {
       const total = activityWeekTotal(state, act.id, ws);
       const goal = activityGoalSeconds(act);
       const progress = goal ? goalProgress(total, goal) : null;
-      return `<li class="fs-act-item ${sel ? 'is-selected' : ''} ${run ? 'is-running' : ''} ${goal ? 'has-goal' : ''}">
+      const look = activityLook(act);
+      return `<li class="fs-act-item ${sel ? 'is-selected' : ''} ${run ? 'is-running' : ''} ${goal ? 'has-goal' : ''}" style="${lookStyle(act.id)}">
         <button type="button" class="fs-act-play ${run ? 'is-running' : ''}" data-play="${act.id}" aria-label="${run ? 'Pausar' : 'Iniciar'} ${escapeHtml(act.name)}"><span class="fs-act-play__face">${run ? ICON_PAUSE_SM : ICON_PLAY_SM}</span></button>
+        <span class="fs-act-icon" aria-hidden="true">${look.icon}</span>
         <button type="button" class="fs-act-main ${goal ? 'has-goal' : ''}" data-id="${act.id}">
           <span class="fs-act-body"><span class="fs-act-name">${escapeHtml(act.name)}</span>${run ? '<span class="fs-act-dot" aria-hidden="true"></span>' : ''}</span>
           <span class="fs-act-time fs-num">${formatCompact(total)}</span>
@@ -1072,7 +1126,7 @@ function renderHistory() {
   if (filterLabel) {
     filterLabel.textContent = filterAct
       ? `${filterAct.name}${filterAct.archivedAt ? ' · arquivada' : ''}`
-      : 'Todas';
+      : 'Todas as atividades';
   }
   if (filterBtn) {
     filterBtn.setAttribute(
@@ -1084,12 +1138,13 @@ function renderHistory() {
   let rows = records.map(rec => {
     const act = findActivity(state, rec.activityId);
     if (!act) return null;
-    const total = recordTotalSeconds(rec.id, state.sessions, state.timeAdjustments);
+    const total = weeklyTotalSeconds(state, rec.id);
     return { act, rec, total };
   }).filter(Boolean);
 
   if (state.preferences.historyActivityId !== 'all') {
-    rows = rows.filter(r => r.act.id === state.preferences.historyActivityId);
+    const ids = matchingActivityIds(state, state.preferences.historyActivityId);
+    rows = rows.filter(r => ids.has(r.act.id));
   }
 
   rows.sort((a, b) => a.act.name.localeCompare(b.act.name, 'pt-BR'));
@@ -1107,20 +1162,56 @@ function renderHistory() {
   if (totalBlock) totalBlock.classList.toggle('is-empty', !hasRows);
   if (filterBtn) filterBtn.hidden = !hasRows && state.preferences.historyActivityId === 'all';
 
+  const chart = $('#hist-chart');
+  if (chart) {
+    const chartWeeks = recentHistoryWeeks(histWeek);
+    const totals = chartWeeks.map(week => historyWeekTotal(week, state.preferences.historyActivityId));
+    const max = Math.max(1, ...totals);
+    chart.style.setProperty('--chart-weeks', chartWeeks.length);
+    const caption = $('#hist-chart-caption');
+    if (caption) caption.textContent = chartWeeks.length === 1 ? '1 semana' : `${chartWeeks.length} semanas recentes`;
+    chart.innerHTML = chartWeeks
+      .map((week, i) => {
+        const height = Math.max(4, Math.round((totals[i] / max) * 120));
+        const selected = week === histWeek;
+        const description = `${formatWeekTitle(week)} de ${weekYear(week)}, ${formatWeekDates(week)}: ${formatCompact(totals[i])}`;
+        return `<button type="button" class="fs-week-chart__col${selected ? ' is-selected' : ''}" data-week="${week}" title="${escapeHtml(description)}" aria-label="${escapeHtml(description)}" aria-pressed="${selected ? 'true' : 'false'}">
+          <span class="fs-week-chart__bar" style="height:${height}px"></span>
+          <span class="fs-week-chart__label">S${weekNumberInYear(week)}</span>
+        </button>`;
+      })
+      .join('');
+    chart.querySelectorAll('[data-week]').forEach(btn => {
+      btn.addEventListener('click', () => setHistoryWeek(btn.dataset.week));
+    });
+  }
+
+  const progressTitle = $('#hist-progress-title');
+  if (progressTitle) progressTitle.hidden = rows.length === 0;
+
   const mobileList = $('#hist-list');
   const empty = $('#hist-empty');
   if (empty) empty.hidden = rows.length > 0;
   if (mobileList) {
     mobileList.hidden = rows.length === 0;
+    const weekMax = Math.max(1, ...rows.map(r => r.total));
     mobileList.innerHTML = rows
-      .map(
-        r => `<li class="fs-hist-row">
+      .map(r => {
+        const look = activityLook(r.act);
+        const goal = recordGoalSeconds(r.rec);
+        const pct = goal ? Math.min(100, (r.total / goal) * 100) : Math.min(100, (r.total / weekMax) * 100);
+        return `<li class="fs-hist-row" style="${lookStyle(r.act.id)}">
           <button type="button" class="fs-hist-row__btn" data-adjust="${r.rec.id}" aria-label="Corrigir ${escapeHtml(r.act.name)}">
-            <span class="fs-hist-row__name">${escapeHtml(r.act.name)}</span>
+            <span class="fs-act-icon" aria-hidden="true">${look.icon}</span>
+            <span class="fs-hist-row__body">
+              <span class="fs-hist-row__name">${escapeHtml(r.act.name)}</span>
+              <span class="fs-hist-goal__bar" aria-hidden="true"><span class="fs-hist-goal__fill" style="width:${pct}%"></span></span>
+              ${goal ? `<span class="fs-hist-goal__meta">Meta de ${formatCompact(goal)} · ${Math.round(r.total / goal * 100)}%</span>` : ''}
+            </span>
             <span class="fs-hist-row__time fs-num">${formatCompact(r.total)}</span>
           </button>
-        </li>`
-      )
+        </li>`;
+      })
       .join('');
     wireAdjustButtons(mobileList);
   }
@@ -1155,6 +1246,20 @@ function renderSettings() {
       persist();
     };
   });
+
+  const themeLabel = $('#settings-theme-label');
+  if (themeLabel) {
+    const t = state.preferences.theme;
+    themeLabel.textContent = t === 'light' ? 'Claro' : t === 'dark' ? 'Escuro' : 'Sistema';
+  }
+  const actCount = $('#settings-act-count');
+  if (actCount) actCount.textContent = String(activeActivities(state).length);
+  const aboutBlurb = $('#settings-about-blurb');
+  if (aboutBlurb) {
+    aboutBlurb.textContent = DEV
+      ? 'Modo simulação. Os dados ficam só neste navegador. A troca de semana acontece aos domingos.'
+      : 'Focus. Com rede, os dados sincronizam com a sua conta Google. Sem rede, o tempo continua neste aparelho. A troca de semana acontece aos domingos.';
+  }
 
   if (subKey === 'theme') {
     $('#sub-title').textContent = 'Tema';
@@ -1211,31 +1316,42 @@ function renderSettings() {
     $('#sub-title').textContent = 'Sobre';
     $('#sub-body').innerHTML = `<p><strong>Focus</strong></p>
       <p class="fs-muted">${DEV ? `Persistência em <code>${storageKey}</code>.` : 'Login com Google e sincronização no Firebase.'} Semana inicia domingo 00:00 (${'America/Sao_Paulo'}).</p>
+      <p class="fs-muted">Com rede, os dados sincronizam com a sua conta Google. Sem rede, o tempo continua neste aparelho e sobe quando a conexão volta.</p>
       <p class="fs-muted">No iPhone, abra no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início.</p>
       ${DEV ? '<p class="fs-dev-tag">Modo simulação — dados isolados</p>' : ''}`;
   } else if (subKey === 'account') {
     const user = getCloudUser();
+    const hint = readSessionHint();
     $('#sub-title').textContent = 'Conta';
     $('#sub-body').innerHTML = `
-      <p>${escapeHtml(user?.email || 'Não conectado')}</p>
+      <p>${escapeHtml(user?.email || hint?.email || 'Não conectado')}</p>
       <p class="fs-muted" id="cloud-status">${escapeHtml(cloudStatusText())}</p>
       <div class="fs-btn-row">
         <button type="button" class="fs-btn-ghost" id="btn-sign-out">Sair</button>
       </div>`;
     $('#btn-sign-out')?.addEventListener('click', async () => {
       try {
-        await flushCloudPush(() => state);
+        if (!await persistDurable()) return;
+        if (!await flushCloudPush(() => state)) { showToast('Conecte e sincronize os registros antes de sair.', true); return; }
       } catch (err) {
         showToast(cloudErrorMessage(err), true);
+        return;
       }
       await signOutCloud();
     });
   }
 }
 
+function renderOfflineBanner() {
+  const banner = $('#offline-banner');
+  if (!banner) return;
+  banner.hidden = DEV || navigator.onLine !== false;
+}
+
 function renderDevPanel() {
   const panel = $('#dev-panel');
   const banner = $('#dev-banner');
+  renderOfflineBanner();
   if (panel) panel.hidden = !DEV;
   if (banner) banner.hidden = !DEV;
   if (!DEV) return;
@@ -1248,13 +1364,20 @@ function showLogin(message, { status = false } = {}) {
   const app = $('#fs-app');
   const err = $('#login-error');
   const statusEl = $('#login-status');
+  const googleBtn = $('#btn-google');
   if (app) app.classList.remove('is-visible');
   if (login) login.hidden = false;
+  if (googleBtn) googleBtn.disabled = isNetworkOffline();
   if (statusEl) {
     statusEl.hidden = !status || !message;
     statusEl.textContent = status ? message || '' : '';
   }
-  if (err) err.textContent = status ? '' : message || '';
+  if (err) {
+    if (status) err.textContent = '';
+    else if (message) err.textContent = message;
+    else if (isNetworkOffline()) err.textContent = 'Sem conexão. Entre uma vez com internet; depois o app funciona offline.';
+    else err.textContent = '';
+  }
 }
 
 function hideLogin() {
@@ -1266,9 +1389,16 @@ function render() {
   if (!state) return;
   hideLogin();
   const accountRow = $('#settings-account-row');
-  if (accountRow) accountRow.hidden = DEV || !getCloudUser();
+  if (accountRow) accountRow.hidden = DEV || !(getCloudUser() || (isNetworkOffline() && hasOfflineSession()));
   renderNav();
   renderTopbar();
+  const app = $('#fs-app');
+  app?.classList.toggle('is-focus', focusMode && state.preferences.view === 'timer');
+  const focusBtn = $('#btn-focus');
+  const unfocusBtn = $('#btn-unfocus');
+  const canFocus = state.preferences.view === 'timer' && activeActivities(state).length > 0;
+  if (focusBtn) focusBtn.hidden = !canFocus || focusMode;
+  if (unfocusBtn) unfocusBtn.hidden = !focusMode;
   $$('.fs-view').forEach(v => v.classList.remove('is-active'));
   $(`#view-${state.preferences.view}`)?.classList.add('is-active');
 
@@ -1280,6 +1410,7 @@ function render() {
   if (state.preferences.view === 'settings') renderSettings();
   renderRunningBar();
   renderDevPanel();
+  renderSyncStatus();
   renderSheet();
 
   $('#fs-app')?.classList.add('is-visible');
@@ -1321,7 +1452,7 @@ function renderSheet() {
     const selected = state.preferences.historyActivityId;
     const options = [
       { id: 'all', name: 'Todas', meta: '' },
-      ...state.activities.map(a => ({
+      ...[...new Map([...state.activities].sort((a, b) => Number(Boolean(b.archivedAt)) - Number(Boolean(a.archivedAt))).map(a => [a.nameKey, a])).values()].map(a => ({
         id: a.id,
         name: a.name,
         meta: a.archivedAt ? 'Arquivada' : '',
@@ -1330,7 +1461,7 @@ function renderSheet() {
     body.innerHTML = `<ul class="fs-sheet-list">
       ${options
         .map(opt => {
-          const current = opt.id === selected || (opt.id === 'all' && selected === 'all');
+          const current = opt.id === 'all' ? selected === 'all' : matchingActivityIds(state, selected)?.has(opt.id);
           return `<li><button type="button" data-activity="${escapeHtml(opt.id)}" class="${current ? 'is-current' : ''}" ${current ? 'aria-current="true"' : ''}>
             <span class="fs-sheet-list__title">${escapeHtml(opt.name)}</span>
             ${opt.meta ? `<span class="fs-sheet-list__meta">${escapeHtml(opt.meta)}</span>` : ''}
@@ -1389,7 +1520,7 @@ if (DEV) {
     persist();
   });
   $$('[data-seed]').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       if (!confirm('Substituir dados de simulação?')) return;
       const key = btn.dataset.seed;
       clearSimulation();
@@ -1403,8 +1534,10 @@ if (DEV) {
       state = loaders[key]();
       reconcile(state, now());
       resolveSelection(state);
+      await localWrites;
+      await replaceState(storageKey, state);
       render();
-      persist();
+      await persist();
     });
   });
   $('#dev-advance-30s')?.addEventListener('click', () => {
@@ -1415,11 +1548,24 @@ if (DEV) {
   });
 }
 
-function startApp() {
-  initState();
+async function startApp() {
+  await initState();
   resolveSelection(state);
   render();
   startTimers();
+  await persist();
+}
+
+async function startLocalSession() {
+  if (!state) {
+    await initState();
+    resolveSelection(state);
+  }
+  cloudReady = true;
+  hideLogin();
+  render();
+  startTimers();
+  await persist();
 }
 
 async function bootCloud() {
@@ -1435,29 +1581,46 @@ async function bootCloud() {
       authError = e.message || 'Não foi possível entrar.';
       showLogin(authError);
     } finally {
-      googleBtn.disabled = false;
+      googleBtn.disabled = isNetworkOffline();
     }
   });
+
+  if (isNetworkOffline() && hasOfflineSession()) await startLocalSession();
 
   try {
     await prepareAuth();
   } catch (e) {
-    showLogin(e.message || 'Não foi possível concluir o login.');
+    if (!(isNetworkOffline() && hasOfflineSession())) {
+      showLogin(e.message || 'Não foi possível concluir o login.');
+    }
   }
 
-  watchAuth(async (user, message) => {
+  watchAuth((user, message) => {
+    (async () => {
     if (!user) {
+      if (isNetworkOffline() && hasOfflineSession() && !message) {
+        await startLocalSession();
+        if (googleBtn) googleBtn.disabled = true;
+        return;
+      }
+      if (!isNetworkOffline()) clearSessionHint();
       cloudReady = false;
       state = null;
       showLogin(message || authError);
-      if (googleBtn) googleBtn.disabled = false;
+      if (googleBtn) googleBtn.disabled = isNetworkOffline();
       return;
     }
     authError = null;
     if (googleBtn) googleBtn.disabled = true;
-    showLogin('Sincronizando…', { status: true });
+    if (isNetworkOffline()) {
+      await startLocalSession();
+      if (googleBtn) googleBtn.disabled = true;
+      return;
+    }
+    const alreadyOpen = Boolean(state) && cloudReady;
+    if (!alreadyOpen) showLogin('Sincronizando…', { status: true });
     if (!state) {
-      initState();
+      await initState();
       resolveSelection(state);
     }
     await syncFromCloud();
@@ -1466,14 +1629,23 @@ async function bootCloud() {
     render();
     startTimers();
     if (googleBtn) googleBtn.disabled = false;
+    })().catch(error => showLogin(error.message));
   });
 }
 
+window.addEventListener('focus-sync-change', renderSyncStatus);
 registerPwa();
 wireNav();
+renderOfflineBanner();
 if (DEV) {
   hideLogin();
-  startApp();
+  startApp().catch(error => showLogin(error.message));
+} else if (isNetworkOffline() && hasOfflineSession()) {
+  startLocalSession().then(bootCloud).catch(() => {
+    if (!(isNetworkOffline() && hasOfflineSession())) {
+      showLogin('Não foi possível iniciar o login.');
+    }
+  });
 } else {
   showLogin('');
   bootCloud().catch(err => showLogin(err.message || 'Não foi possível iniciar o login.'));

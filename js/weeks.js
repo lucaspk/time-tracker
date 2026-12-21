@@ -83,9 +83,9 @@ export function daysUntilWeekReset(instant = now()) {
 
 export function formatWeekResetHint(instant = now()) {
   const days = daysUntilWeekReset(instant);
-  if (days === 1) return 'reinicia amanhã';
-  if (days >= 7) return 'reinicia no próximo domingo';
-  return `reinicia domingo (${days} dias)`;
+  if (days === 1) return 'Reinicia amanhã';
+  if (days >= 7) return 'Reinicia no próximo domingo';
+  return `Reinicia em ${days} dias`;
 }
 
 export function formatWeekDates(weekStart) {

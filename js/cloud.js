@@ -1,4 +1,4 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import { initializeApp } from './vendor/firebase/firebase-app.js';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -9,22 +9,35 @@ import {
   signOut,
   setPersistence,
   browserLocalPersistence,
-} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+} from './vendor/firebase/firebase-auth.js';
 import {
   getFirestore,
   initializeFirestore,
   persistentLocalCache,
   doc,
-  getDoc,
-  setDoc,
-} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
-import { parseImport } from './storage.js';
+  getDocFromServer,
+  getDocsFromServer,
+  collection,
+  query,
+  where,
+  orderBy,
+  documentId,
+  startAfter,
+  limit,
+  writeBatch,
+} from './vendor/firebase/firebase-firestore.js';
+import { STORAGE_KEY, cacheRemote, historyWindow, pendingBatches, load, readRevision } from './storage.js';
+import { DOCUMENT_STORES } from './model.js';
+import { drainOutbox } from './sync.js';
+import { currentWeekStart } from './weeks.js';
 import {
   FIREBASE_CONFIG,
   ALLOWED_EMAIL,
   CLOUD_META_KEY,
-  FIRESTORE_COLLECTION,
+
 } from './firebase-config.js';
+
+export const SESSION_KEY = 'foco-semanal:session:v1';
 
 const app = initializeApp(FIREBASE_CONFIG);
 const auth = getAuth(app);
@@ -50,6 +63,10 @@ function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
 
+export function isNetworkOffline() {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 export function isAllowedUser(user) {
   return Boolean(
     user &&
@@ -60,6 +77,36 @@ export function isAllowedUser(user) {
 
 export function getCloudUser() {
   return currentUser;
+}
+
+export function readSessionHint() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    if (!raw || !raw.uid || !raw.email) return null;
+    if (normalizeEmail(raw.email) !== normalizeEmail(ALLOWED_EMAIL)) return null;
+    return { uid: String(raw.uid), email: normalizeEmail(raw.email) };
+  } catch {
+    return null;
+  }
+}
+
+export function writeSessionHint(user) {
+  if (!isAllowedUser(user)) return;
+  localStorage.setItem(
+    SESSION_KEY,
+    JSON.stringify({
+      uid: user.uid,
+      email: normalizeEmail(user.email),
+    })
+  );
+}
+
+export function clearSessionHint() {
+  localStorage.removeItem(SESSION_KEY);
+}
+
+export function hasOfflineSession() {
+  return Boolean(readSessionHint());
 }
 
 export function readCloudMeta() {
@@ -84,6 +131,7 @@ export function writeCloudMeta(meta) {
       lastSyncedAt: Number(meta.lastSyncedAt) || 0,
     })
   );
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('focus-sync-change'));
 }
 
 export function markCloudDirty() {
@@ -96,8 +144,23 @@ export function markCloudDirty() {
   return readCloudMeta();
 }
 
-function stateDoc(uid) {
-  return doc(db, FIRESTORE_COLLECTION, uid);
+function entityCollection(store) {
+  if (!currentUser) throw new Error('Entre para sincronizar.');
+  return collection(db, 'users', currentUser.uid, store);
+}
+
+async function readDocuments(store, constraints = []) {
+  const result = [];
+  let cursor = null;
+  for (;;) {
+    const clauses = [...constraints, orderBy(documentId()), limit(200)];
+    if (cursor) clauses.push(startAfter(cursor));
+    const snap = await getDocsFromServer(query(entityCollection(store), ...clauses));
+    for (const row of snap.docs) result.push({ store, data: { ...row.data(), id: row.id } });
+    if (snap.size < 200) break;
+    cursor = snap.docs.at(-1);
+  }
+  return result;
 }
 
 function preferRedirect() {
@@ -138,21 +201,39 @@ export async function prepareAuth() {
   }
 }
 
+export async function restoreCloudUser() {
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady();
+  }
+  const user = auth.currentUser;
+  if (user && isAllowedUser(user)) {
+    currentUser = user;
+    writeSessionHint(user);
+    return user;
+  }
+  return currentUser;
+}
+
 export function watchAuth(callback) {
   return onAuthStateChanged(auth, async user => {
     if (user && !isAllowedUser(user)) {
       const rejected = user.email || 'esta conta';
       currentUser = null;
+      clearSessionHint();
       await signOut(auth);
       callback(null, `${rejected} não tem acesso.`);
       return;
     }
     currentUser = user;
+    if (user) writeSessionHint(user);
     callback(user, null);
   });
 }
 
 export async function signInWithGoogle() {
+  if (isNetworkOffline()) {
+    throw new Error('Sem conexão para entrar.');
+  }
   try {
     if (preferRedirect()) {
       await signInWithRedirect(auth, provider);
@@ -164,6 +245,7 @@ export async function signInWithGoogle() {
       await signOut(auth);
       throw new Error(`${rejected} não tem acesso.`);
     }
+    writeSessionHint(result.user);
     return result.user;
   } catch (error) {
     if (error?.message === 'Esta conta Google não tem acesso.') throw error;
@@ -173,36 +255,70 @@ export async function signInWithGoogle() {
 
 export async function signOutCloud() {
   currentUser = null;
+  clearSessionHint();
   await signOut(auth);
 }
 
-export async function pullCloudState() {
-  if (!currentUser) return null;
-  const snap = await getDoc(stateDoc(currentUser.uid));
-  if (!snap.exists()) return null;
-  const data = snap.data() || {};
-  if (typeof data.payload !== 'string') {
-    throw new Error('Os dados remotos estão em um formato inválido.');
-  }
-  return {
-    state: parseImport(data.payload),
-    updatedAt: Number(data.updatedAt) || 0,
-  };
+export async function fetchHistoryWindow(week) {
+  const window = historyWindow(week);
+  // Equality on a bounded list uses the built-in weekStart index; no composite index.
+  const weeks = [];
+  let cur = window.first;
+  while (cur <= window.last) { weeks.push(cur); cur = new Date(Date.parse(cur + 'T12:00:00Z') + 7 * 86400000).toISOString().slice(0, 10); }
+  const barrier = await readRevision(STORAGE_KEY);
+  const documents = await readDocuments('weeklyRecords', [where('weekStart', 'in', weeks)]);
+  await cacheRemote(STORAGE_KEY, documents, { window, barrier });
 }
 
-export async function pushCloudState(state) {
-  if (!currentUser) return false;
-  const meta = readCloudMeta();
-  const updatedAt = meta.updatedAt || Date.now();
-  await setDoc(stateDoc(currentUser.uid), {
-    payload: JSON.stringify(state),
-    updatedAt,
-    email: normalizeEmail(currentUser.email),
-  });
-  writeCloudMeta({ updatedAt, dirty: false, lastSyncedAt: updatedAt });
+export async function pullCloudState({ historyWeekStart } = {}) {
+  if (!currentUser) return null;
+  const barrier = await readRevision(STORAGE_KEY);
+  const documents = (await Promise.all(['activities', 'activityStatusEvents', 'goalChanges', 'settings'].map(store => readDocuments(store)))).flat();
+  await cacheRemote(STORAGE_KEY, documents, { barrier });
+  const local = await load(STORAGE_KEY, { historyWeekStart });
+  const weeks = new Set([currentWeekStart(), historyWeekStart || local.state.preferences.historyWeekStart]);
+  await Promise.all([...weeks].map(fetchHistoryWindow));
+  const sessionBarrier = await readRevision(STORAGE_KEY);
+  const sessions = await readDocuments('sessions', [where('endedAt', '==', null)]);
+  const records = await Promise.all(sessions.map(async ({ data }) => {
+    const snap = await getDocFromServer(doc(entityCollection('weeklyRecords'), data.weeklyRecordId));
+    if (!snap.exists()) throw new Error('Sessão remota sem registro semanal.');
+    return { store: 'weeklyRecords', data: { ...snap.data(), id: snap.id } };
+  }));
+  await cacheRemote(STORAGE_KEY, [...records, ...sessions], { barrier: sessionBarrier });
+  return load(STORAGE_KEY, { historyWeekStart });
+}
+
+/** Full history is fetched only for explicit backup/restore, with document cursors. */
+export async function fetchAllCloudData() {
+  if (!currentUser || isNetworkOffline()) throw new Error('Conecte à internet para obter um backup completo.');
+  for (const store of DOCUMENT_STORES) {
+    const barrier = await readRevision(STORAGE_KEY);
+    await cacheRemote(STORAGE_KEY, await readDocuments(store), { barrier });
+  }
+  await cacheRemote(STORAGE_KEY, [], { complete: true });
+}
+
+export async function pushCloudState() {
+  if (!currentUser || isNetworkOffline()) return false;
+  const uid = currentUser.uid;
+  const commit = async changes => {
+    if (currentUser?.uid !== uid) throw new Error('A sessão mudou durante a sincronização.');
+    const batch = writeBatch(db);
+    for (const change of changes) {
+      const ref = doc(db, 'users', uid, change.store, change.id);
+      if (change.deleted) batch.delete(ref);
+      else batch.set(ref, change.data);
+    }
+    await batch.commit();
+  };
+  // Also catch a batch saved in the final acknowledgement/empty-queue gap.
+  do { await drainOutbox(STORAGE_KEY, commit); } while ((await pendingBatches(STORAGE_KEY)).length);
+  const dirty = (await pendingBatches(STORAGE_KEY)).length > 0;
   lastPushError = null;
+  writeCloudMeta({ updatedAt: Date.now(), dirty, lastSyncedAt: Date.now() });
   retryAttempt = 0;
-  return true;
+  return !dirty;
 }
 
 function scheduleRetry() {
@@ -225,9 +341,15 @@ export function scheduleCloudPush(getState, onError, { immediate = false } = {})
   pendingErrorHandler = onError;
   clearTimeout(pushTimer);
   const run = () => {
+    if (!currentUser) return;
+    if (isNetworkOffline()) {
+      lastPushError = null;
+      return;
+    }
     pushInFlight = pushCloudState(getState())
       .catch(error => {
         lastPushError = error;
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event('focus-sync-change'));
         onError?.(error);
         scheduleRetry();
       })
@@ -246,7 +368,8 @@ export async function flushCloudPush(getState) {
   if (pushInFlight) await pushInFlight;
   if (!currentUser) return false;
   const meta = readCloudMeta();
-  if (!meta.dirty) return true;
+  if (!(await pendingBatches(STORAGE_KEY)).length) return true;
+  if (isNetworkOffline()) return false;
   pendingStateGetter = getState;
   try {
     await pushCloudState(getState());
@@ -259,11 +382,13 @@ export async function flushCloudPush(getState) {
 }
 
 export function cloudStatusText() {
-  if (!currentUser) return 'Não conectado';
+  if (!currentUser && !(isNetworkOffline() && hasOfflineSession())) return 'Não conectado';
+  if (isNetworkOffline()) {
+    return 'Sem conexão. Os dados ficam neste aparelho até voltar a rede.';
+  }
   if (lastPushError) return 'Falha ao sincronizar';
   const meta = readCloudMeta();
   if (meta.dirty) return 'Salvando…';
-  if (!navigator.onLine) return 'Sem conexão. Os dados ficam neste aparelho até voltar a rede.';
   return 'Sincronizado com a sua conta Google';
 }
 

@@ -1,13 +1,15 @@
 import { emptyState } from './storage.js';
+import { normalizeActivityName } from './model.js';
 import { newId } from './time-math.js';
 import { weekStartForInstant, weekStartToMs, nextWeekStart } from './weeks.js';
 import { setSimulatedInstant, now } from './clock.js';
-import { reconcile } from './reconcile.js';
+import { reconcile, ensureRecord } from './reconcile.js';
 
 function addActivity(state, name, createdAt) {
   const id = newId();
-  state.activities.push({ id, name, createdAt, archivedAt: null, weeklyGoalSeconds: null });
-  state.activityStatusEvents.push({ activityId: id, status: 'active', occurredAt: createdAt });
+  state.activities.push({ id, name, nameKey: normalizeActivityName(name), createdAt, archivedAt: null, weeklyGoalSeconds: null });
+  state.activityStatusEvents.push({ id: newId(), activityId: id, sequence: 1, status: 'active', occurredAt: createdAt });
+  state.goalChanges.push({ id: newId(), activityId: id, sequence: 1, occurredAt: createdAt, goalSeconds: null });
   return id;
 }
 
@@ -42,10 +44,10 @@ export function seedYearOfHistory() {
   let ws = '2026-01-04';
   for (let w = 0; w < 52; w++) {
     for (const aid of ids) {
-      const rec = { id: newId(), activityId: aid, weekStart: ws };
-      state.weeklyRecords.push(rec);
+      const rec = ensureRecord(state, aid, ws);
       const start = weekStartToMs(ws) + 3600000 * (9 + (w % 3));
       const end = start + (1800 + (w % 5) * 600) * 1000;
+      rec.totalSeconds = Math.floor((end - start) / 1000);
       state.sessions.push({
         id: newId(),
         weeklyRecordId: rec.id,
@@ -66,8 +68,7 @@ export function seedSaturdayBoundary() {
   const id = state.activities[0].id;
   let rec = state.weeklyRecords.find(r => r.activityId === id && r.weekStart === weekStart);
   if (!rec) {
-    rec = { id: newId(), activityId: id, weekStart };
-    state.weeklyRecords.push(rec);
+    rec = ensureRecord(state, id, weekStart);
   }
   state.sessions.push({
     id: newId(),

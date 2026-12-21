@@ -1,0 +1,12 @@
+{
+  "name": "focus-time-tracker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:rules": "npx --yes --package firebase-tools@16.0.1 firebase emulators:exec --only firestore,auth --project demo-focus \"node tests/integration/firestore.mjs\""
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.4"
+  }
+}

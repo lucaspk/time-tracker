@@ -1,11 +1,83 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /user_states/{userId} {
-      allow read, write: if request.auth != null
-        && request.auth.uid == userId
+    function owner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
         && request.auth.token.email_verified == true
         && request.auth.token.email == 'lucassdyas9@gmail.com';
     }
+    function identifier(value) {
+      return value is string && value.matches('^[A-Za-z0-9_-]{1,160}$');
+    }
+    function instant(value) {
+      return value is string && value.size() >= 20 && value.size() <= 30;
+    }
+    function goal(value) {
+      return value == null || (value is int && value >= 60 && value <= 604800);
+    }
+    function validActivity(d) {
+      return d.keys().hasOnly(['id', 'name', 'nameKey', 'createdAt', 'archivedAt', 'weeklyGoalSeconds', 'icon'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.nameKey is string && d.nameKey.size() > 0 && d.nameKey.size() <= 240
+        && instant(d.createdAt) && (d.archivedAt == null || instant(d.archivedAt))
+        && goal(d.weeklyGoalSeconds)
+        && d.get('icon', null) in [null, 'book', 'pencil', 'fitness', 'code', 'study', 'work', 'music', 'health'];
+    }
+    function validRecord(d) {
+      return d.keys().hasOnly(['id', 'activityId', 'weekStart', 'totalSeconds', 'goalSeconds'])
+        && identifier(d.activityId)
+        && d.weekStart is string && d.weekStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.id == d.weekStart + '_' + d.activityId
+        && d.totalSeconds is int && d.totalSeconds >= 0 && d.totalSeconds <= 1000000000000
+        && goal(d.goalSeconds);
+    }
+    function validSession(d) {
+      return d.keys().hasOnly(['id', 'weeklyRecordId', 'startedAt', 'endedAt'])
+        && identifier(d.weeklyRecordId) && instant(d.startedAt)
+        && (d.endedAt == null || (instant(d.endedAt) && d.endedAt >= d.startedAt));
+    }
+    function validAdjustment(d) {
+      return d.keys().hasOnly(['id', 'weeklyRecordId', 'adjustmentSeconds', 'createdAt'])
+        && identifier(d.weeklyRecordId) && instant(d.createdAt)
+        && d.adjustmentSeconds is int
+        && d.adjustmentSeconds >= -1000000000000 && d.adjustmentSeconds <= 1000000000000;
+    }
+    function validEvent(d, isGoal) {
+      return identifier(d.activityId) && instant(d.occurredAt)
+        && d.sequence is int && d.sequence >= 1
+        && (isGoal
+          ? (d.keys().hasOnly(['id', 'activityId', 'occurredAt', 'sequence', 'goalSeconds']) && goal(d.goalSeconds))
+          : (d.keys().hasOnly(['id', 'activityId', 'occurredAt', 'sequence', 'status']) && d.status in ['active', 'archived']));
+    }
+    function validSettings(d) {
+      return d.keys().hasOnly(['id', 'theme', 'selectedActivityId', 'view', 'settingsSub', 'historyYear', 'historyWeekStart', 'historyActivityId'])
+        && d.id == 'main' && d.theme in ['system', 'light', 'dark']
+        && d.view in ['timer', 'history', 'settings']
+        && (d.selectedActivityId == null || identifier(d.selectedActivityId))
+        && d.settingsSub in [null, 'theme', 'activities', 'data', 'about', 'account']
+        && d.historyYear is int && d.historyYear >= 2026 && d.historyYear <= 2060
+        && d.historyWeekStart is string && d.historyWeekStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && identifier(d.historyActivityId);
+    }
+    function allowedCollection(name) {
+      return name in ['activities', 'activityStatusEvents', 'goalChanges', 'weeklyRecords', 'sessions', 'timeAdjustments', 'settings'];
+    }
+    function validDocument(name, id, d) {
+      return identifier(id) && d.id == id
+        && ((name == 'activities' && validActivity(d))
+          || (name == 'weeklyRecords' && validRecord(d))
+          || (name == 'sessions' && validSession(d))
+          || (name == 'timeAdjustments' && validAdjustment(d))
+          || (name == 'activityStatusEvents' && validEvent(d, false))
+          || (name == 'goalChanges' && validEvent(d, true))
+          || (name == 'settings' && validSettings(d)));
+    }
+    match /users/{uid}/{name}/{id} {
+      allow read: if owner(uid) && allowedCollection(name);
+      allow create, update: if owner(uid) && validDocument(name, id, request.resource.data);
+      allow delete: if owner(uid) && allowedCollection(name);
+    }
+    // Other paths, including the old user_states payload, have no write permission.
   }
 }

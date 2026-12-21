@@ -10,7 +10,7 @@ export function applyTheme(mode) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
     const dark = resolved === 'dark' || (resolved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    meta.setAttribute('content', dark ? '#000000' : '#F2F2F7');
+    meta.setAttribute('content', dark ? '#07070a' : '#f4f4f8');
   }
   syncToggle();
 }

@@ -12,17 +12,26 @@ export function formatHms(totalSeconds) {
   return [h, m, sec].map(n => String(n).padStart(2, '0')).join(':');
 }
 
-/** Totais acumulados: 4h 20m, 5m, 30s. */
+/** Totais acumulados: 4h 20min, 5min, 30s. */
 export function formatCompact(totalSeconds) {
   const s = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
-  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0 && m > 0) return `${h}h ${m}min`;
   if (h > 0) return `${h}h`;
-  if (m > 0) return `${m}m`;
+  if (m > 0) return `${m}min`;
   if (sec > 0) return `${sec}s`;
-  return '0m';
+  return '0min';
+}
+
+export function splitHms(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  return {
+    h: Math.floor(s / 3600),
+    m: Math.floor((s % 3600) / 60),
+    sec: s % 60,
+  };
 }
 
 export function parseHmsInput(h, m, sec) {
@@ -62,4 +71,11 @@ export function recordTotalSeconds(recordId, sessions, adjustments, atMs = clock
 export function newId() {
   if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
   return `id-${Math.random().toString(36).slice(2)}-${Date.now()}`;
+}
+/** Resumo persistido de sessões encerradas + ajustes, acrescido só da sessão aberta. */
+export function weeklyTotalSeconds(state, recordId, atMs = clockNow()) {
+  const rec = state.weeklyRecords.find(r => r.id === recordId);
+  if (!rec) return 0;
+  return Math.max(0, rec.totalSeconds + state.sessions.filter(s => s.weeklyRecordId === recordId && s.endedAt === null)
+    .reduce((sum, s) => sum + durationSeconds(Date.parse(s.startedAt), atMs), 0));
 }

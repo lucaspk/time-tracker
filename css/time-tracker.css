@@ -1802,6 +1802,16 @@ body.fs-root {
   color: var(--fs-purple);
 }
 
+.fs-offline-banner {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.fs-offline-banner[hidden] {
+  display: none;
+}
+
 .fs-dev-panel {
   position: fixed;
   top: 0;

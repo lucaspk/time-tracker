@@ -1,11 +1,12 @@
 import { now } from './clock.js';
 import { weekStartForInstant, nextWeekStart, weekStartToMs } from './weeks.js';
-import { newId } from './time-math.js';
+import { newId, durationSeconds } from './time-math.js';
+import { goalForWeek } from './model.js';
 
 export function activityActiveAt(state, activityId, instantMs) {
   const events = state.activityStatusEvents
     .filter(e => e.activityId === activityId)
-    .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+    .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.sequence - b.sequence);
   let active = false;
   for (const e of events) {
     if (Date.parse(e.occurredAt) > instantMs) break;
@@ -21,7 +22,7 @@ export function getRecord(state, activityId, weekStart) {
 export function ensureRecord(state, activityId, weekStart) {
   let rec = getRecord(state, activityId, weekStart);
   if (!rec) {
-    rec = { id: newId(), activityId, weekStart };
+    rec = { id: `${weekStart}_${activityId}`, activityId, weekStart, totalSeconds: 0, goalSeconds: goalForWeek(state, activityId, weekStart) };
     state.weeklyRecords.push(rec);
   }
   return rec;
@@ -42,8 +43,13 @@ export function runningActivityId(state) {
   return rec?.activityId ?? null;
 }
 
-function closeSession(session, endMs) {
-  session.endedAt = new Date(endMs).toISOString();
+export function closeSession(state, session, endMs) {
+  if (session.endedAt !== null) return;
+  const rec = recordForSession(state, session);
+  if (!rec) throw new Error('Sessão sem registro semanal.');
+  const end = Math.max(Date.parse(session.startedAt), endMs);
+  session.endedAt = new Date(end).toISOString();
+  rec.totalSeconds += durationSeconds(Date.parse(session.startedAt), end);
 }
 
 function createOpenSession(state, recordId, startMs) {
@@ -64,26 +70,9 @@ export function ensureWeeklyRecordsForWeek(state, weekStart) {
   }
 }
 
-function earliestWeekStart(state) {
-  const cur = weekStartForInstant(now());
-  let min = cur;
-  for (const r of state.weeklyRecords) {
-    if (weekStartToMs(r.weekStart) < weekStartToMs(min)) min = r.weekStart;
-  }
-  for (const act of state.activities) {
-    const ws = weekStartForInstant(Date.parse(act.createdAt));
-    if (weekStartToMs(ws) < weekStartToMs(min)) min = ws;
-  }
-  return min;
-}
-
+/** Somente a semana atual. Histórico é carregado por janela, nunca reconstruído inteiro. */
 export function fillMissingWeeks(state, endMs = now()) {
-  const cur = weekStartForInstant(endMs);
-  let walk = earliestWeekStart(state);
-  while (weekStartToMs(walk) <= weekStartToMs(cur)) {
-    ensureWeeklyRecordsForWeek(state, walk);
-    walk = nextWeekStart(walk);
-  }
+  ensureWeeklyRecordsForWeek(state, weekStartForInstant(endMs));
 }
 
 export function splitOpenSessionAtBoundaries(state, endMs = now()) {
@@ -91,18 +80,15 @@ export function splitOpenSessionAtBoundaries(state, endMs = now()) {
   while (open) {
     const startMs = Date.parse(open.startedAt);
     const rec = recordForSession(state, open);
-    if (!rec) {
-      closeSession(open, endMs);
-      break;
-    }
+    if (!rec) throw new Error('Registro do cronômetro não foi carregado.');
     const boundary = weekStartToMs(nextWeekStart(rec.weekStart));
     if (boundary > endMs) break;
     if (boundary <= startMs) {
-      closeSession(open, endMs);
+      closeSession(state, open, endMs);
       break;
     }
     const actId = rec.activityId;
-    closeSession(open, boundary);
+    closeSession(state, open, boundary);
     if (!activityActiveAt(state, actId, boundary)) {
       open = null;
       break;
@@ -120,7 +106,7 @@ export function reconcile(state, atMs = now()) {
   const opens = state.sessions.filter(s => !s.endedAt);
   if (opens.length > 1) {
     opens.sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
-    for (let i = 1; i < opens.length; i++) closeSession(opens[i], Date.parse(opens[i].startedAt));
+    for (let i = 1; i < opens.length; i++) closeSession(state, opens[i], Date.parse(opens[i].startedAt));
   }
 }
 

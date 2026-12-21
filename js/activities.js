@@ -1,14 +1,17 @@
 import { now, nowISO } from './clock.js';
 import { weekStartForInstant } from './weeks.js';
 import { newId } from './time-math.js';
+import { normalizeActivityName } from './model.js';
 import {
-  activityActiveAt,
   ensureRecord,
   getOpenSession,
   recordForSession,
   reconcile,
+  closeSession,
   runningActivityId,
 } from './reconcile.js';
+
+function nextSequence(events, id) { return events.reduce((max, e) => e.activityId === id ? Math.max(max, e.sequence) : max, 0) + 1; }
 
 export function activeActivities(state) {
   return state.activities.filter(a => !a.archivedAt);
@@ -25,9 +28,10 @@ export function findActivity(state, id) {
 export function validateName(state, name, excludeId = null) {
   const n = name.trim();
   if (!n) return 'Informe um nome.';
-  const lower = n.toLowerCase();
+  if (n.length > 120) return 'O nome pode ter até 120 caracteres.';
+  const lower = normalizeActivityName(n);
   if (
-    state.activities.some(a => a.id !== excludeId && a.name.trim().toLowerCase() === lower && !a.archivedAt)
+    state.activities.some(a => a.id !== excludeId && normalizeActivityName(a.name) === lower && !a.archivedAt)
   ) {
     return 'Já existe uma atividade com este nome.';
   }
@@ -49,8 +53,9 @@ export function createActivity(state, name, goalSeconds = null) {
   if (!goal.ok) return goal;
   const id = newId();
   const createdAt = nowISO();
-  state.activities.push({ id, name: name.trim(), createdAt, archivedAt: null, weeklyGoalSeconds: goal.value });
-  state.activityStatusEvents.push({ activityId: id, status: 'active', occurredAt: createdAt });
+  state.activities.push({ id, name: name.trim(), nameKey: normalizeActivityName(name), createdAt, archivedAt: null, weeklyGoalSeconds: goal.value });
+  state.activityStatusEvents.push({ id: newId(), activityId: id, sequence: 1, status: 'active', occurredAt: createdAt });
+  state.goalChanges.push({ id: newId(), activityId: id, sequence: 1, occurredAt: createdAt, goalSeconds: goal.value });
   const weekStart = weekStartForInstant(now());
   ensureRecord(state, id, weekStart);
   state.preferences.selectedActivityId = id;
@@ -68,7 +73,10 @@ export function setWeeklyGoal(state, id, seconds) {
   if (!act) return { ok: false, error: 'Atividade não encontrada.' };
   const goal = normalizeGoal(seconds);
   if (!goal.ok) return goal;
+  reconcile(state);
   act.weeklyGoalSeconds = goal.value;
+  state.goalChanges.push({ id: newId(), activityId: id, sequence: nextSequence(state.goalChanges, id), occurredAt: nowISO(), goalSeconds: goal.value });
+  ensureRecord(state, id, weekStartForInstant(now())).goalSeconds = goal.value;
   return { ok: true };
 }
 
@@ -78,6 +86,7 @@ export function renameActivity(state, id, name) {
   const err = validateName(state, name, id);
   if (err) return { ok: false, error: err };
   act.name = name.trim();
+  act.nameKey = normalizeActivityName(name);
   return { ok: true };
 }
 
@@ -86,7 +95,7 @@ function endOpenSessionForActivity(state, activityId, atMs) {
   if (!open) return;
   const rec = recordForSession(state, open);
   if (rec?.activityId === activityId) {
-    open.endedAt = new Date(atMs).toISOString();
+    closeSession(state, open, atMs);
   }
 }
 
@@ -94,9 +103,10 @@ export function archiveActivity(state, id) {
   const act = findActivity(state, id);
   if (!act || act.archivedAt) return { ok: false, error: 'Atividade inválida.' };
   const at = now();
+  reconcile(state, at);
   endOpenSessionForActivity(state, id, at);
   act.archivedAt = nowISO();
-  state.activityStatusEvents.push({ activityId: id, status: 'archived', occurredAt: act.archivedAt });
+  state.activityStatusEvents.push({ id: newId(), activityId: id, sequence: nextSequence(state.activityStatusEvents, id), status: 'archived', occurredAt: act.archivedAt });
   if (state.preferences.selectedActivityId === id) {
     const next = activeActivities(state)[0];
     state.preferences.selectedActivityId = next?.id ?? null;
@@ -112,7 +122,7 @@ export function reactivateActivity(state, id) {
   if (err) return { ok: false, error: err };
   act.archivedAt = null;
   const at = nowISO();
-  state.activityStatusEvents.push({ activityId: id, status: 'active', occurredAt: at });
+  state.activityStatusEvents.push({ id: newId(), activityId: id, sequence: nextSequence(state.activityStatusEvents, id), status: 'active', occurredAt: at });
   ensureRecord(state, id, weekStartForInstant(now()));
   reconcile(state);
   return { ok: true };

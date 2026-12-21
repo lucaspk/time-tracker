@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#F2F2F7" />
+  <meta name="theme-color" content="#f4f4f8" />
   <meta name="application-name" content="Focus" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,6 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/time-tracker.css" />
+  <link rel="stylesheet" href="css/focus-ui.css" />
   <script>
     (function () {
       var t = 'system';
@@ -26,7 +27,7 @@
       document.documentElement.setAttribute('data-theme', t);
       var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
       var meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', dark ? '#000000' : '#F2F2F7');
+      if (meta) meta.setAttribute('content', dark ? '#07070a' : '#f4f4f8');
     })();
   </script>
 </head>
@@ -39,7 +40,7 @@
         <img class="fs-logo__icon" src="icons/icon-192.png" width="44" height="44" alt="" />
         <h1>Focus</h1>
       </div>
-      <p class="fs-auth-lead">Entre com a sua conta Google para ver e sincronizar o tempo da semana.</p>
+      <p class="fs-auth-lead">Entre com a sua conta Google para ver e sincronizar o tempo da semana. Depois disso, o app funciona sem rede.</p>
       <button type="button" class="fs-google-btn" id="btn-google">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/>
@@ -79,9 +80,19 @@
     <div class="fs-main-wrap">
       <header class="fs-topbar">
         <div id="dev-banner" class="fs-dev-banner" hidden>Modo simulação — dados isolados</div>
-        <div class="fs-topbar__heading">
-          <h1 id="top-title" class="fs-topbar__title">Semana</h1>
-          <p id="top-subtitle" class="fs-topbar__subtitle"></p>
+        <div id="offline-banner" class="fs-offline-banner" hidden>Sem conexão. O tempo continua sendo salvo neste aparelho.</div>
+        <p class="fs-sync-status" id="sync-status" role="status" aria-live="polite" hidden></p>
+        <div class="fs-topbar__row">
+          <div class="fs-topbar__heading">
+            <h1 id="top-title" class="fs-topbar__title">Semana</h1>
+            <p id="top-subtitle" class="fs-topbar__subtitle"></p>
+          </div>
+          <button type="button" class="fs-icon-btn fs-focus-btn" id="btn-focus" aria-label="Tela cheia" hidden>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H4v4"/><path d="M16 4h4v4"/><path d="M8 20H4v-4"/><path d="M16 20h4v-4"/></svg>
+          </button>
+          <button type="button" class="fs-icon-btn fs-focus-btn" id="btn-unfocus" aria-label="Sair da tela cheia" hidden>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/></svg>
+          </button>
         </div>
       </header>
 
@@ -94,59 +105,69 @@
 
           <div class="fs-timer-layout" id="timer-content" hidden>
             <article class="fs-timer-card">
-              <div class="fs-timer-card__copy">
-                <p class="fs-timer-card__label">
-                  <span id="timer-activity-name">—</span>
-                  <span id="timer-status" class="fs-timer-status" hidden>
-                    <span class="fs-timer-status__dot" aria-hidden="true"></span>
-                    Em andamento
-                  </span>
-                </p>
-                <div class="fs-timer-digits-wrap">
-                  <p
-                    class="fs-timer-digits"
-                    id="timer-digits"
-                    tabindex="-1"
-                    aria-live="off"
-                    aria-label="Tempo acumulado na semana"
-                  >00:00:00</p>
-                  <input
-                    type="text"
-                    id="timer-digits-input"
-                    class="fs-timer-digits fs-timer-digits--input"
-                    hidden
-                    inputmode="numeric"
-                    autocomplete="off"
-                    spellcheck="false"
-                    aria-label="Novo tempo no formato HH:MM:SS"
-                  />
+              <div class="fs-ring" id="timer-ring">
+                <svg class="fs-ring__svg" viewBox="0 0 280 280" aria-hidden="true">
+                  <g id="timer-ring-ticks"></g>
+                  <circle class="fs-ring__track" cx="140" cy="140" r="112"></circle>
+                  <circle class="fs-ring__progress" id="timer-ring-progress" cx="140" cy="140" r="112"></circle>
+                </svg>
+                <div class="fs-ring__copy">
+                  <p class="fs-timer-card__label">
+                    <span class="fs-act-icon" id="timer-icon" aria-hidden="true"></span>
+                    <span id="timer-activity-name">—</span>
+                    <span id="timer-status" class="fs-timer-status" hidden>
+                      <span class="fs-timer-status__dot" aria-hidden="true"></span>
+                      Em andamento
+                    </span>
+                  </p>
+                  <div class="fs-timer-digits-wrap">
+                    <p
+                      class="fs-timer-digits"
+                      id="timer-digits"
+                      tabindex="-1"
+                      aria-live="off"
+                      aria-label="Tempo acumulado na semana"
+                    >0min</p>
+                    <input
+                      type="text"
+                      id="timer-digits-input"
+                      class="fs-timer-digits fs-timer-digits--input"
+                      hidden
+                      inputmode="numeric"
+                      autocomplete="off"
+                      spellcheck="false"
+                      aria-label="Novo tempo no formato HH:MM:SS"
+                    />
+                    <button type="button" class="fs-timer-pencil" id="timer-edit-btn" aria-label="Ajustar tempo da semana" hidden>
+                      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                    </button>
+                  </div>
+                  <p class="fs-timer-goal" id="timer-goal" hidden></p>
+                  <button type="button" class="fs-timer-edit-hint" id="timer-stopped-hint" hidden>
+                    Parei há…
+                  </button>
+                  <button type="button" class="fs-round-btn fs-round-btn--primary" id="btn-play" aria-label="Iniciar">
+                    <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  </button>
                 </div>
-                <button type="button" class="fs-timer-edit-hint" id="timer-edit-hint" hidden>
-                  Corrigir tempo da semana
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-                </button>
-                <button type="button" class="fs-timer-edit-hint" id="timer-stopped-hint" hidden>
-                  Parei há…
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-                </button>
               </div>
-              <button type="button" class="fs-round-btn fs-round-btn--primary" id="btn-play" aria-label="Iniciar">
-                <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-              </button>
             </article>
 
-            <div>
-              <h3 class="fs-panel-title">Atividades da semana</h3>
-              <ul class="fs-group fs-act-list" id="activity-list"></ul>
-              <button type="button" class="fs-add-activity" id="btn-new-activity">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                Nova atividade
-              </button>
+            <div class="fs-timer-list">
+              <div class="fs-list-head">
+                <h3 class="fs-panel-title">Atividades</h3>
+                <button type="button" class="fs-add-activity" id="btn-new-activity">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  Nova atividade
+                </button>
+              </div>
+              <ul class="fs-act-list" id="activity-list"></ul>
             </div>
           </div>
         </section>
 
         <section id="view-history" class="fs-view" aria-label="Histórico">
+          <p class="fs-muted" id="hist-loading" role="status" hidden>Carregando semanas…</p>
           <header class="fs-history-head">
             <div class="fs-week-nav">
               <button type="button" class="fs-week-nav__btn" id="hist-prev" aria-label="Semana anterior">
@@ -167,31 +188,74 @@
               </button>
             </div>
             <button type="button" class="fs-text-btn fs-history-this-week" id="hist-this-week" hidden>Esta semana</button>
-            <p class="fs-history-total" id="hist-total-block">
-              <span class="fs-history-total__label" id="hist-total-label">Total</span>
-              <span class="fs-history-total__value fs-num" id="hist-total">0m</span>
-              <button type="button" class="fs-filter-btn" id="hist-activity-btn" aria-haspopup="dialog">
-                <span id="hist-activity-label">Todas</span>
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-              </button>
-            </p>
+            <div class="fs-history-card" id="hist-total-block">
+              <div class="fs-history-card__top">
+                <span class="fs-history-total__label" id="hist-total-label">Total da semana</span>
+                <button type="button" class="fs-filter-btn" id="hist-activity-btn" aria-haspopup="dialog">
+                  <span id="hist-activity-label">Todas as atividades</span>
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+              </div>
+              <p class="fs-history-total__value fs-num" id="hist-total">0min</p>
+              <p class="fs-week-chart__caption" id="hist-chart-caption">8 semanas recentes</p>
+              <div class="fs-week-chart" id="hist-chart" role="group" aria-label="Tempo total por semana" aria-describedby="hist-chart-caption"></div>
+            </div>
           </header>
 
           <div class="fs-history-body">
+            <h3 class="fs-panel-title" id="hist-progress-title">Progresso semanal</h3>
             <p id="hist-empty" class="fs-empty-state fs-empty-state--inline" hidden>Nenhum registro nesta semana.</p>
-            <ul class="fs-group fs-hist-list" id="hist-list" hidden></ul>
+            <ul class="fs-hist-list" id="hist-list" hidden></ul>
           </div>
         </section>
 
         <section id="view-settings" class="fs-view" aria-label="Configurações">
           <div id="settings-main" class="fs-subpanel is-active">
             <ul class="fs-group fs-settings-list">
-              <li class="fs-settings-item"><button type="button" data-settings="theme">Tema <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
-              <li class="fs-settings-item"><button type="button" data-settings="activities">Atividades <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
-              <li class="fs-settings-item"><button type="button" data-settings="data">Exportar / importar <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
-              <li class="fs-settings-item"><button type="button" data-settings="about">Sobre <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
-              <li class="fs-settings-item" id="settings-account-row" hidden><button type="button" data-settings="account">Conta <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
+              <li class="fs-settings-item">
+                <button type="button" data-settings="theme">
+                  <span class="fs-settings-item__lead">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/></svg>
+                    Aparência
+                  </span>
+                  <span class="fs-settings-item__meta"><span id="settings-theme-label">Sistema</span> <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+                </button>
+              </li>
+              <li class="fs-settings-item">
+                <button type="button" data-settings="activities">
+                  <span class="fs-settings-item__lead">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>
+                    Atividades
+                  </span>
+                  <span class="fs-settings-item__meta"><span id="settings-act-count">0</span> <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+                </button>
+              </li>
             </ul>
+            <ul class="fs-group fs-settings-list">
+              <li class="fs-settings-item">
+                <button type="button" id="btn-export-row">
+                  <span class="fs-settings-item__lead">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M5 20h14"/></svg>
+                    Exportar dados
+                  </span>
+                  <span class="fs-settings-item__meta">JSON <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+                </button>
+              </li>
+              <li class="fs-settings-item">
+                <button type="button" id="btn-import-row">
+                  <span class="fs-settings-item__lead">
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V8"/><path d="M7 13l5-5 5 5"/><path d="M5 4h14"/></svg>
+                    Importar dados
+                  </span>
+                  <span class="fs-settings-item__meta">JSON <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span>
+                </button>
+              </li>
+            </ul>
+            <ul class="fs-group fs-settings-list">
+              <li class="fs-settings-item"><button type="button" data-settings="about"><span class="fs-settings-item__lead">Sobre</span> <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
+              <li class="fs-settings-item" id="settings-account-row" hidden><button type="button" data-settings="account"><span class="fs-settings-item__lead">Conta</span> <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
+            </ul>
+            <p class="fs-settings-about" id="settings-about-blurb">Focus. Com rede, os dados sincronizam com a sua conta Google. Sem rede, o tempo continua neste aparelho. A troca de semana acontece aos domingos.</p>
             <button type="button" id="btn-export" hidden></button>
             <button type="button" id="btn-import" hidden></button>
             <input type="file" id="import-file" accept="application/json" hidden />
@@ -252,6 +316,10 @@
       <h3 id="modal-title">Nova atividade</h3>
       <label for="modal-name">Nome</label>
       <input type="text" id="modal-name" placeholder="Ex.: Leitura" autocomplete="off" />
+      <fieldset class="fs-icon-picker">
+        <legend>Ícone</legend>
+        <div class="fs-icon-picker__options" id="modal-icons"></div>
+      </fieldset>
       <div id="modal-goal" class="fs-modal-goal">
         <p class="fs-modal__note">Meta semanal, opcional.</p>
         <div class="fs-time-fields fs-time-fields--two">
@@ -285,26 +353,26 @@
   </div>
 
   <div id="fs-adjust-modal" class="fs-overlay" role="dialog" aria-modal="true" aria-labelledby="adjust-title">
-    <div class="fs-modal">
-      <h3 id="adjust-title">Corrigir tempo</h3>
-      <div class="fs-adjust-preview">
-        <span>Atual<strong id="adjust-current">00:00:00</strong></span>
-        <span>Resultado<strong id="adjust-result">00:00:00</strong></span>
-      </div>
-      <div class="fs-segment" role="group" aria-label="Tipo de correção">
-        <button type="button" data-sign="1" class="is-active" aria-pressed="true">Somar</button>
-        <button type="button" data-sign="-1" aria-pressed="false">Subtrair</button>
-      </div>
-      <input type="hidden" id="adjust-sign" value="1" />
-      <div class="fs-time-fields">
+    <div class="fs-modal fs-adjust-sheet">
+      <div class="fs-sheet__grab" aria-hidden="true"></div>
+      <h3 id="adjust-title">Ajustar tempo</h3>
+      <p class="fs-modal__note">Total da semana</p>
+      <div class="fs-adjust-clock">
         <label>Horas<input type="number" id="adjust-h" min="0" inputmode="numeric" value="0" /></label>
-        <label>Min<input type="number" id="adjust-m" min="0" inputmode="numeric" value="0" /></label>
-        <label>Seg<input type="number" id="adjust-s" min="0" inputmode="numeric" value="0" /></label>
+        <span class="fs-adjust-clock__sep" aria-hidden="true">:</span>
+        <label>Minutos<input type="number" id="adjust-m" min="0" max="59" inputmode="numeric" value="0" /></label>
+        <span class="fs-adjust-clock__sep" aria-hidden="true">:</span>
+        <label>Seg<input type="number" id="adjust-s" min="0" max="59" inputmode="numeric" value="0" /></label>
+      </div>
+      <div class="fs-adjust-quick">
+        <button type="button" data-adjust-delta="-300">−5 min</button>
+        <button type="button" data-adjust-delta="300">+5 min</button>
+        <button type="button" data-adjust-delta="900">+15 min</button>
       </div>
       <p class="fs-field-error" id="adjust-error" role="alert"></p>
       <div class="fs-modal-actions">
         <button type="button" id="adjust-cancel">Cancelar</button>
-        <button type="button" class="fs-btn-primary" id="adjust-confirm">Confirmar</button>
+        <button type="button" class="fs-btn-primary" id="adjust-confirm">Salvar</button>
       </div>
     </div>
   </div>

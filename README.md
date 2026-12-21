@@ -1,62 +1,87 @@
 # Focus (time-tracker)
 
-Time tracker semanal em HTML, CSS e JavaScript (módulos ES). O uso normal entra com Google e sincroniza no Firebase. O `localStorage` continua como cache local.
+Cronômetro semanal em HTML, CSS e módulos JavaScript. Hospedagem estática no **GitHub Pages**, login Google no **Firebase Authentication** e documentos individuais no **Firestore**. Sem servidor próprio, build obrigatório, cron job ou Cloud Functions.
 
 ## Rodar
 
-Requer servidor HTTP estático (módulos ES):
-
 ```bash
-cd time-tracker
-python3 -m http.server 8766
+python3 -m http.server 8766 --bind 127.0.0.1
 ```
 
-Abra `http://localhost:8766/`. O login com Google precisa desse host; `127.0.0.1` é outro domínio para o Firebase.
+Para usar o login, abra `http://localhost:8766/` e autorize `localhost` no Firebase Authentication. No GitHub Pages, o domínio autorizado é `lucaspk.github.io`. Os caminhos dos módulos, manifest e service worker são relativos ao projeto, inclusive em `/time-tracker/`.
 
-## PWA
+## Publicar as regras do Firestore
 
-O app é instalável. No iPhone, use o Safari: Compartilhar → Adicionar à Tela de Início. No Android ou no Chrome, use Instalar app.
+1. No Firebase Console, abra o projeto `focus-4e16c`.
+2. Entre em **Firestore Database → Rules**.
+3. Substitua o conteúdo pelo arquivo completo [`firestore.rules`](firestore.rules).
+4. Clique em **Publish** e publique a versão atual dos arquivos no GitHub Pages.
 
-O service worker guarda a interface para abrir sem rede. Login e sincronização continuam precisando de conexão. Os ícones estão em `icons/`.
+As regras permitem somente o UID autenticado com o e-mail Google autorizado e verificado. Validam os campos de cada entidade e recusam o antigo payload em `user_states`. Não é preciso criar coleções manualmente nem configurar índices compostos para as consultas atuais.
 
-## Modo simulação
+## Persistência v2
 
-Adicione `?dev=1` na URL. Usa a chave `foco-semanal:dev:v1` e painel lateral para relógio injetável e cenários de teste, sem alterar os dados normais.
+Cada linha abaixo é uma subcoleção de `users/{uid}`. Nenhum documento contém arrays de todo o histórico.
 
-## Estrutura
+| Coleção | Documento |
+| --- | --- |
+| `activities/{id}` | Nome, chave normalizada, ícone, meta padrão e arquivamento |
+| `activityStatusEvents/{id}` | Histórico de ativação/arquivamento |
+| `goalChanges/{id}` | Alteração de meta, instante e sequência |
+| `weeklyRecords/{YYYY-MM-DD_activityId}` | Atividade, semana, meta de referência e total de sessões encerradas + ajustes |
+| `sessions/{id}` | Registro semanal, início e fim; fim nulo enquanto está em execução |
+| `timeAdjustments/{id}` | Correção manual de um registro semanal |
+| `settings/main` | Preferências de interface |
 
-- `index.html` — cronômetros, histórico, configurações
-- `css/` — layout e tema
-- `js/app.js` — interface
-- `js/weeks.js`, `js/reconcile.js`, `js/timer.js` — regras de domínio e tempo
-- `js/storage.js` — persistência, exportação e importação
-- `prototype.md` — especificação do protótipo
+O total visível acrescenta ao resumo apenas a duração da sessão aberta, calculada pelos timestamps. Não há gravação por segundo. As regras limitam os campos e tamanhos; o cliente também rejeita documentos acima de **32 KiB**, bem abaixo de 1 MiB.
 
-## Persistência
+O IndexedDB `focus-data-v2` guarda entidades individuais e a fila de envio. Cada alteração local e sua entrada na fila são gravadas na mesma transação. Envios são sequenciais, em lotes de até 100 documentos, com valores absolutos e IDs estáveis: uma tentativa repetida não soma o tempo novamente. A fila só é removida depois da confirmação do Firestore. Alterações feitas durante um envio permanecem pendentes.
 
-- Cache local: `foco-semanal:v1`
-- Metadados de sincronização: `foco-semanal:cloud:v1`
-- Remoto: Firestore, documento `user_states/{uid}`
-- Tema (espelho rápido): `time-tracker-theme`
-- Semana: domingo 00:00 em `America/Sao_Paulo`
+O histórico lê resumos em janelas de oito semanas; sessões encerradas ficam fora do carregamento normal. Metadados das atividades e mudanças de meta/estado são carregados separadamente. Consultas maiores usam cursores de 200 documentos. Sem conexão, é possível navegar pelas janelas já carregadas; uma janela desconhecida pede conexão em vez de apresentar um histórico vazio como definitivo.
 
-O login aceita só a conta Google autorizada. As regras em `firestore.rules` precisam estar publicadas no console.
+A v2 começa em uma base nova. Os caches e o documento remoto da v1 não são importados nem apagados automaticamente. Backups antigos são recusados explicitamente. Os dados atuais de desenvolvimento foram considerados descartáveis.
 
-Para o login funcionar em `http://localhost:8766`, autorize `localhost` temporariamente. No GitHub Pages, o domínio necessário é `lucaspk.github.io`.
+## Metas, nomes e semanas
 
-## Comportamento atual
+- Domingo 00:00 em `America/Sao_Paulo`; o ano é o do domingo inicial, sem numeração ISO.
+- Alterar/remover meta modifica a atividade e a referência da semana atual. Semanas anteriores mantêm suas metas; semanas futuras usam o novo padrão.
+- Eventos de mudança de meta permitem reconstruir a referência de uma semana ainda não carregada. Alterações no mesmo milissegundo têm sequência explícita.
+- IDs de atividade são permanentes. `nameKey` normaliza caixa, acentos e espaços. Atividades ativas não podem repetir essa chave; o filtro dos gráficos reúne atividades arquivadas/recriadas com a mesma chave.
+- Renomear e trocar ícone reflete no histórico. Arquivar preserva registros e encerra a sessão aberta.
+- Só uma atividade executa por vez. Sessões atravessando domingo são divididas sem reset destrutivo, inclusive quando o app volta ao primeiro plano.
+- Correções guardam ajustes separados e impedem total negativo.
 
-- Semana de domingo a sábado, em `America/Sao_Paulo`, com aviso de quando reinicia.
-- O destaque mostra o total da semana da atividade selecionada. Segundos só aparecem com o cronômetro correndo; o restante usa `4h 20m`.
-- Meta semanal opcional na criação e no menu da atividade, com barra e quanto falta.
-- “Parei há…” encerra a sessão aberta no passado.
-- Histórico sem o total quando a semana não tem registros.
-- Visual de listas agrupadas do iOS, para Chrome no iPhone.
+## Backup e restauração
 
-A especificação do protótipo está em `prototype.md`. A do produto futuro está em `especificacao.md`.
+A exportação com internet busca **todo o histórico** do Firestore com paginação, aguarda os envios locais e valida os totais contra sessões e ajustes. Offline, só exporta se uma cópia completa já foi carregada neste aparelho. Uma exportação nunca se limita silenciosamente à janela da tela.
 
-## Limitações
+A restauração aceita JSON v2 completo, verifica referências e totais, oferece exportação dos dados anteriores e substitui o banco local em uma transação. No uso normal exige internet para conhecer os documentos remotos que precisam ser removidos. A substituição remota usa a mesma fila retomável de lotes; se a conexão cair, o app mantém os envios restantes pendentes até concluir. Não há garantia de substituição atômica de todo um backup grande no servidor.
 
-- Relógio do dispositivo (ou simulado em `?dev=1`)
-- Sem sincronização offline: a interface abre pelo cache do PWA e pelo `localStorage`, e o envio ao Firebase espera a rede
-- `?dev=1` continua isolado e não fala com o Firebase
+## PWA e iPhone
+
+O service worker mantém os arquivos estáticos em cache. O primeiro login precisa de internet; uma sessão anterior permite abrir offline. O cronômetro usa horários persistidos e não depende de execução contínua em segundo plano. O cabeçalho mostra gravação local, pendências/erros e confirmação de sincronização.
+
+Use **Compartilhar → Adicionar à Tela de Início** no Safari. Dados ainda não sincronizados dependem do armazenamento deste aparelho; limpar os dados do site antes do envio pode removê-los. Firebase Auth, o IndexedDB do app e o cache da PWA são responsabilidades distintas.
+
+## Simulação e testes
+
+`?dev=1` usa o banco separado `focus-data-dev-v2`, sem envios ao Firestore, com cenários e relógio injetável. Ícones podem ser escolhidos ao criar ou em **⋯ → Editar atividade**.
+
+```bash
+npm ci
+npm test
+npm run test:rules
+```
+
+Os testes de domínio e IndexedDB rodam em Node. O teste de regras usa o Firebase CLI e Java com os emuladores locais de Firestore/Auth no projeto fictício `demo-focus`, sem acessar produção.
+
+## Código
+
+- `js/app.js`: interface, inicialização, navegação e eventos do ciclo da página.
+- `js/model.js`: formato v2, normalização, metas históricas e validação.
+- `js/timer.js`, `js/reconcile.js`, `js/weeks.js`: cronômetro e calendário.
+- `js/storage.js`: entidades IndexedDB, carregamento por janela, fila e backups.
+- `js/sync.js`: envio serial com confirmação por lote.
+- `js/cloud.js`: autenticação, consultas e adaptação para o SDK web do Firebase.
+- `js/vendor/firebase/`: SDK local, incluído no cache da PWA.
+- `prototype.md` e `especificacao.md`: referências anteriores; decisões atuais desta versão estão neste README.

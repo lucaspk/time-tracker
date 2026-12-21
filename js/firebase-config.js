@@ -8,5 +8,4 @@ export const FIREBASE_CONFIG = {
 };
 
 export const ALLOWED_EMAIL = 'lucassdyas9@gmail.com';
-export const CLOUD_META_KEY = 'foco-semanal:cloud:v1';
-export const FIRESTORE_COLLECTION = 'user_states';
+export const CLOUD_META_KEY = 'foco-semanal:cloud:v2';

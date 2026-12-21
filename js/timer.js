@@ -6,9 +6,10 @@ import {
   getOpenSession,
   recordForSession,
   reconcile,
+  closeSession,
   runningActivityId,
 } from './reconcile.js';
-import { recordTotalSeconds } from './time-math.js';
+import { weeklyTotalSeconds } from './time-math.js';
 
 export function currentWeekStart() {
   return weekStartForInstant(now());
@@ -17,12 +18,12 @@ export function currentWeekStart() {
 export function activityWeekTotal(state, activityId, weekStart, atMs = now()) {
   const rec = state.weeklyRecords.find(r => r.activityId === activityId && r.weekStart === weekStart);
   if (!rec) return 0;
-  return recordTotalSeconds(rec.id, state.sessions, state.timeAdjustments, atMs);
+  return weeklyTotalSeconds(state, rec.id, atMs);
 }
 
 function closeOpen(state, atMs) {
   const open = getOpenSession(state);
-  if (open) open.endedAt = new Date(atMs).toISOString();
+  if (open) closeSession(state, open, atMs);
 }
 
 export function startOrResume(state, activityId) {
@@ -76,7 +77,7 @@ export function pauseAgo(state, activityId, agoSeconds) {
   if (end < start) {
     return { ok: false, error: 'A sessão começou depois disso.' };
   }
-  open.endedAt = new Date(end).toISOString();
+  closeSession(state, open, end);
   reconcile(state, at);
   return { ok: true };
 }
@@ -96,7 +97,7 @@ export function isRunning(state, activityId) {
 export function addTimeAdjustment(state, weeklyRecordId, deltaSeconds) {
   const rec = state.weeklyRecords.find(r => r.id === weeklyRecordId);
   if (!rec) return { ok: false, error: 'Registro não encontrado.' };
-  const current = recordTotalSeconds(rec.id, state.sessions, state.timeAdjustments);
+  const current = weeklyTotalSeconds(state, rec.id);
   if (current + deltaSeconds < 0) return { ok: false, error: 'O total não pode ficar negativo.' };
   if (runningActivityId(state) === rec.activityId) {
     return { ok: false, error: 'Pause a atividade antes de corrigir o tempo.' };
@@ -105,11 +106,13 @@ export function addTimeAdjustment(state, weeklyRecordId, deltaSeconds) {
   if (open && recordForSession(state, open)?.activityId === rec.activityId) {
     return { ok: false, error: 'Pause a atividade antes de corrigir o tempo.' };
   }
+  if (!Number.isSafeInteger(deltaSeconds) || Math.abs(deltaSeconds) > 1e12 || current + deltaSeconds > 1e12) return { ok: false, error: 'Ajuste fora do limite permitido.' };
+  rec.totalSeconds += deltaSeconds;
   state.timeAdjustments.push({
     id: newId(),
     weeklyRecordId,
     adjustmentSeconds: deltaSeconds,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(now()).toISOString(),
   });
   return { ok: true };
 }
