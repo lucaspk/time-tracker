@@ -4,7 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#F2F2F7" />
+  <meta name="application-name" content="Focus" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Focus" />
   <title>Focus</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="icons/icon-192.png" type="image/png" sizes="192x192" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/time-tracker.css" />
   <script>
@@ -27,11 +36,7 @@
   <div id="fs-login" class="fs-auth" hidden>
     <div class="fs-auth-panel">
       <div class="fs-logo">
-        <div class="fs-logo__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="13" r="8"/><path d="M12 9v5l3 2"/>
-          </svg>
-        </div>
+        <img class="fs-logo__icon" src="icons/icon-192.png" width="44" height="44" alt="" />
         <h1>Focus</h1>
       </div>
       <p class="fs-auth-lead">Entre com a sua conta Google para ver e sincronizar o tempo da semana.</p>
@@ -52,11 +57,7 @@
   <div id="fs-app" class="fs-app">
     <aside class="fs-sidebar" aria-label="Navegação principal">
       <div class="fs-sidebar__brand">
-        <div class="fs-logo__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="13" r="8"/><path d="M12 9v5l3 2"/>
-          </svg>
-        </div>
+        <img class="fs-logo__icon" src="icons/icon-192.png" width="44" height="44" alt="" />
         <span>Foco Semanal</span>
       </div>
       <nav class="fs-nav">

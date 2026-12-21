@@ -167,10 +167,9 @@ body.fs-root {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: var(--fs-purple-soft);
-  color: var(--fs-purple);
-  display: grid;
-  place-items: center;
+  display: block;
+  object-fit: cover;
+  background: #5a4aa8;
 }
 
 .fs-logo h1 {

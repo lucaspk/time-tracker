@@ -13,6 +13,12 @@ python3 -m http.server 8766
 
 Abra `http://localhost:8766/`. O login com Google precisa desse host; `127.0.0.1` é outro domínio para o Firebase.
 
+## PWA
+
+O app é instalável. No iPhone, use o Safari: Compartilhar → Adicionar à Tela de Início. No Android ou no Chrome, use Instalar app.
+
+O service worker guarda a interface para abrir sem rede. Login e sincronização continuam precisando de conexão. Os ícones estão em `icons/`.
+
 ## Modo simulação
 
 Adicione `?dev=1` na URL. Usa a chave `foco-semanal:dev:v1` e painel lateral para relógio injetável e cenários de teste, sem alterar os dados normais.
@@ -52,5 +58,5 @@ A especificação do protótipo está em `prototype.md`. A do produto futuro est
 ## Limitações
 
 - Relógio do dispositivo (ou simulado em `?dev=1`)
-- Sem suporte offline completo: a interface abre com o cache local, e a sincronização espera a rede
+- Sem sincronização offline: a interface abre pelo cache do PWA e pelo `localStorage`, e o envio ao Firebase espera a rede
 - `?dev=1` continua isolado e não fala com o Firebase

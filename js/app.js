@@ -60,6 +60,7 @@ import {
   cloudStatusText,
   cloudErrorMessage,
 } from './cloud.js';
+import { registerPwa } from './pwa.js';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -1210,6 +1211,7 @@ function renderSettings() {
     $('#sub-title').textContent = 'Sobre';
     $('#sub-body').innerHTML = `<p><strong>Focus</strong></p>
       <p class="fs-muted">${DEV ? `Persistência em <code>${storageKey}</code>.` : 'Login com Google e sincronização no Firebase.'} Semana inicia domingo 00:00 (${'America/Sao_Paulo'}).</p>
+      <p class="fs-muted">No iPhone, abra no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início.</p>
       ${DEV ? '<p class="fs-dev-tag">Modo simulação — dados isolados</p>' : ''}`;
   } else if (subKey === 'account') {
     const user = getCloudUser();
@@ -1467,6 +1469,7 @@ async function bootCloud() {
   });
 }
 
+registerPwa();
 wireNav();
 if (DEV) {
   hideLogin();
