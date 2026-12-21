@@ -85,7 +85,66 @@ body.fs-root {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--app-gutter);
+  padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom));
+}
+
+.fs-auth[hidden] {
+  display: none;
+}
+
+.fs-auth-panel {
+  width: min(360px, 100%);
+}
+
+.fs-auth-lead {
+  margin: 0 0 28px;
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+
+.fs-google-btn {
+  width: 100%;
+  min-height: 50px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--fs-ink);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fs-google-btn:active {
+  background: var(--fs-press);
+}
+
+.fs-google-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fs-auth .fs-field-error {
+  min-height: 1.2em;
+  margin: 14px 0 0;
+  text-align: center;
+}
+
+.fs-auth-status {
+  margin: 14px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.fs-auth-status[hidden] {
+  display: none;
 }
 
 .fs-auth-card {

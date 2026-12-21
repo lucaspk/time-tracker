@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#F2F2F7" />
-  <title>Foco Semanal — protótipo</title>
+  <title>Focus</title>
   <link rel="stylesheet" href="css/base.css" />
   <link rel="stylesheet" href="css/time-tracker.css" />
   <script>
@@ -23,6 +23,31 @@
 </head>
 <body class="fs-root">
   <div id="fs-toast" class="fs-toast" role="status" aria-live="polite" hidden></div>
+
+  <div id="fs-login" class="fs-auth" hidden>
+    <div class="fs-auth-panel">
+      <div class="fs-logo">
+        <div class="fs-logo__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="13" r="8"/><path d="M12 9v5l3 2"/>
+          </svg>
+        </div>
+        <h1>Focus</h1>
+      </div>
+      <p class="fs-auth-lead">Entre com a sua conta Google para ver e sincronizar o tempo da semana.</p>
+      <button type="button" class="fs-google-btn" id="btn-google">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/>
+          <path fill="#34A853" d="M12 24c3.2 0 5.9-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9H1.4v3.1C3.4 21.3 7.4 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.4 14.4c-.2-.7-.4-1.5-.4-2.4s.1-1.6.4-2.4V6.5H1.4C.5 8.2 0 10 0 12s.5 3.8 1.4 5.5l4-3.1z"/>
+          <path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.7l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.7 1.4 6.5l4 3.1C6.3 6.8 8.9 4.8 12 4.8z"/>
+        </svg>
+        Continuar com Google
+      </button>
+      <p class="fs-auth-status" id="login-status" hidden></p>
+      <p class="fs-field-error" id="login-error" role="alert"></p>
+    </div>
+  </div>
 
   <div id="fs-app" class="fs-app">
     <aside class="fs-sidebar" aria-label="Navegação principal">
@@ -164,6 +189,7 @@
               <li class="fs-settings-item"><button type="button" data-settings="activities">Atividades <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
               <li class="fs-settings-item"><button type="button" data-settings="data">Exportar / importar <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
               <li class="fs-settings-item"><button type="button" data-settings="about">Sobre <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
+              <li class="fs-settings-item" id="settings-account-row" hidden><button type="button" data-settings="account">Conta <svg class="fs-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>
             </ul>
             <button type="button" id="btn-export" hidden></button>
             <button type="button" id="btn-import" hidden></button>

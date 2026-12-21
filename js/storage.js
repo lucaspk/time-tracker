@@ -7,6 +7,10 @@ export const STORAGE_KEY = 'foco-semanal:v1';
 export const STORAGE_KEY_DEV = 'foco-semanal:dev:v1';
 const LEGACY_KEY = 'foco-semanal-v1';
 
+function backupKey(key) {
+  return `${key}:bak`;
+}
+
 export function emptyState() {
   const weekStart = weekStartForInstant(now());
   return {
@@ -75,29 +79,56 @@ function migrateLegacy(raw) {
   return state;
 }
 
+function parseStored(raw) {
+  const data = JSON.parse(raw);
+  if (data.weeks) {
+    const migrated = migrateLegacy(data);
+    if (migrated) return { state: migrated, error: null, migrated: true };
+  }
+  if (!data.preferences) data.preferences = emptyState().preferences;
+  if (Array.isArray(data.activities)) {
+    for (const act of data.activities) {
+      const n = act.weeklyGoalSeconds;
+      act.weeklyGoalSeconds = Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    }
+  }
+  const err = validateState(data);
+  if (err) return { state: null, error: err };
+  return { state: data, error: null };
+}
+
 export function load(key) {
   try {
     let raw = localStorage.getItem(key);
     if (!raw && key === STORAGE_KEY) {
       raw = localStorage.getItem(LEGACY_KEY);
     }
-    if (!raw) return { state: emptyState(), error: null };
-    const data = JSON.parse(raw);
-    if (data.weeks) {
-      const migrated = migrateLegacy(data);
-      if (migrated) return { state: migrated, error: null, migrated: true };
-    }
-    if (!data.preferences) data.preferences = emptyState().preferences;
-    if (Array.isArray(data.activities)) {
-      for (const act of data.activities) {
-        const n = act.weeklyGoalSeconds;
-        act.weeklyGoalSeconds = Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
+    if (!raw) {
+      const bak = localStorage.getItem(backupKey(key));
+      if (bak) {
+        const recovered = parseStored(bak);
+        if (recovered.state) return { ...recovered, recovered: true };
       }
+      return { state: emptyState(), error: null };
     }
-    const err = validateState(data);
-    if (err) return { state: null, error: err };
-    return { state: data, error: null };
+    const parsed = parseStored(raw);
+    if (parsed.state) return parsed;
+    const bak = localStorage.getItem(backupKey(key));
+    if (bak) {
+      const recovered = parseStored(bak);
+      if (recovered.state) return { ...recovered, recovered: true };
+    }
+    return parsed;
   } catch {
+    try {
+      const bak = localStorage.getItem(backupKey(key));
+      if (bak) {
+        const recovered = parseStored(bak);
+        if (recovered.state) return { ...recovered, recovered: true };
+      }
+    } catch {
+      /* ignore backup parse errors */
+    }
     return { state: null, error: 'Não foi possível ler os dados salvos.' };
   }
 }
@@ -106,6 +137,8 @@ export function save(key, state) {
   const err = validateState(state);
   if (err) throw new Error(err);
   try {
+    const previous = localStorage.getItem(key);
+    if (previous) localStorage.setItem(backupKey(key), previous);
     localStorage.setItem(key, JSON.stringify(state));
     return true;
   } catch (e) {

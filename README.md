@@ -1,6 +1,6 @@
-# Foco Semanal (time-tracker)
+# Focus (time-tracker)
 
-Protótipo funcional de time tracker semanal — HTML, CSS e JavaScript (módulos ES), persistência em `localStorage`.
+Time tracker semanal em HTML, CSS e JavaScript (módulos ES). O uso normal entra com Google e sincroniza no Firebase. O `localStorage` continua como cache local.
 
 ## Rodar
 
@@ -11,7 +11,7 @@ cd time-tracker
 python3 -m http.server 8766
 ```
 
-Abra `http://127.0.0.1:8766/`.
+Abra `http://localhost:8766/`. O login com Google precisa desse host; `127.0.0.1` é outro domínio para o Firebase.
 
 ## Modo simulação
 
@@ -28,9 +28,15 @@ Adicione `?dev=1` na URL. Usa a chave `foco-semanal:dev:v1` e painel lateral par
 
 ## Persistência
 
-- Dados: `foco-semanal:v1`
+- Cache local: `foco-semanal:v1`
+- Metadados de sincronização: `foco-semanal:cloud:v1`
+- Remoto: Firestore, documento `user_states/{uid}`
 - Tema (espelho rápido): `time-tracker-theme`
 - Semana: domingo 00:00 em `America/Sao_Paulo`
+
+O login aceita só a conta Google autorizada. As regras em `firestore.rules` precisam estar publicadas no console.
+
+Para o login funcionar em `http://localhost:8766`, autorize `localhost` temporariamente. No GitHub Pages, o domínio necessário é `lucaspk.github.io`.
 
 ## Comportamento atual
 
@@ -46,5 +52,5 @@ A especificação do protótipo está em `prototype.md`. A do produto futuro est
 ## Limitações
 
 - Relógio do dispositivo (ou simulado em `?dev=1`)
-- `localStorage` por navegador e origem; exporte JSON com frequência
-- Sem sincronização entre abas garantida (evento `storage` atualiza leitura)
+- Sem suporte offline completo: a interface abre com o cache local, e a sincronização espera a rede
+- `?dev=1` continua isolado e não fala com o Firebase

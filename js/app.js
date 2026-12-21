@@ -45,6 +45,21 @@ import {
 import { setSimulatedInstant, clearSimulation, isSimulated } from './clock.js';
 import * as seed from './seed.js';
 import { applyTheme, writeThemePreference, syncToggle } from './theme-prefs.js';
+import {
+  prepareAuth,
+  watchAuth,
+  signInWithGoogle,
+  signOutCloud,
+  getCloudUser,
+  pullCloudState,
+  markCloudDirty,
+  readCloudMeta,
+  writeCloudMeta,
+  scheduleCloudPush,
+  flushCloudPush,
+  cloudStatusText,
+  cloudErrorMessage,
+} from './cloud.js';
 
 const $ = sel => document.querySelector(sel);
 const $$ = sel => [...document.querySelectorAll(sel)];
@@ -55,6 +70,9 @@ const storageKey = DEV ? STORAGE_KEY_DEV : STORAGE_KEY;
 
 let state = null;
 let persistError = null;
+let cloudReady = false;
+let applyingRemote = false;
+let authError = null;
 let tickTimer = null;
 let boundaryTimer = null;
 let digitsEditing = false;
@@ -84,21 +102,98 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function persist() {
+function persistLocal() {
+  const ok = save(storageKey, state);
+  if (!ok) {
+    persistError = 'Não foi possível salvar. Verifique o espaço do navegador.';
+    showToast(persistError, true);
+    return false;
+  }
+  persistError = null;
+  return true;
+}
+
+function persist({ immediate = false } = {}) {
   try {
     reconcile(state, now());
-    const ok = save(storageKey, state);
-    if (!ok) {
-      persistError = 'Não foi possível salvar. Verifique o espaço do navegador.';
-      showToast(persistError, true);
-      return false;
+    if (!persistLocal()) return false;
+    if (!DEV && cloudReady && !applyingRemote) {
+      markCloudDirty();
+      scheduleCloudPush(() => state, err => showToast(cloudErrorMessage(err), true), { immediate });
     }
-    persistError = null;
     return true;
   } catch (e) {
     persistError = e.message || 'Erro ao salvar.';
     showToast(persistError, true);
     return false;
+  }
+}
+
+function persistDurable() {
+  return persist({ immediate: true });
+}
+
+function flushOnLeave() {
+  if (!state) return;
+  try {
+    reconcile(state, now());
+    persistLocal();
+  } catch {
+    /* keep going: local write is best-effort on leave */
+  }
+  if (!DEV && cloudReady) {
+    flushCloudPush(() => state).catch(() => {});
+  }
+}
+
+function hasLocalRecords(data) {
+  return Boolean(
+    data &&
+      ((data.activities && data.activities.length) ||
+        (data.sessions && data.sessions.length) ||
+        (data.timeAdjustments && data.timeAdjustments.length))
+  );
+}
+
+function applyLoadedState(next) {
+  state = next;
+  reconcile(state, now());
+  resolveSelection(state);
+  writeThemePreference(state.preferences.theme);
+  applyTheme(state.preferences.theme || 'system');
+  syncToggle();
+}
+
+async function syncFromCloud() {
+  if (DEV || !getCloudUser() || !state) return;
+  try {
+    const remote = await pullCloudState();
+    const meta = readCloudMeta();
+    if (meta.dirty) {
+      await flushCloudPush(() => state);
+      return;
+    }
+
+    if (!remote) {
+      if (hasLocalRecords(state)) {
+        markCloudDirty();
+        await flushCloudPush(() => state);
+      }
+      return;
+    }
+
+    applyingRemote = true;
+    applyLoadedState(remote.state);
+    persistLocal();
+    applyingRemote = false;
+    writeCloudMeta({
+      updatedAt: remote.updatedAt || meta.updatedAt,
+      dirty: false,
+      lastSyncedAt: remote.updatedAt || meta.lastSyncedAt,
+    });
+  } catch (err) {
+    applyingRemote = false;
+    showToast(cloudErrorMessage(err), true);
   }
 }
 
@@ -118,19 +213,15 @@ function showToast(msg, isError) {
 }
 
 function initState() {
-  const { state: loaded, error } = load(storageKey);
-  if (error && !loaded) {
-    showToast(error, true);
-    state = emptyState();
+  const result = load(storageKey);
+  if (result.error && !result.state) {
+    showToast(result.error, true);
+    applyLoadedState(emptyState());
   } else {
-    state = loaded || emptyState();
+    applyLoadedState(result.state || emptyState());
   }
-  reconcile(state, now());
-  resolveSelection(state);
-  writeThemePreference(state.preferences.theme);
-  applyTheme(state.preferences.theme || 'system');
-  syncToggle();
-  persist();
+  persistLocal();
+  if (result.recovered) showToast('Os dados locais foram recuperados do backup.');
 }
 
 function setView(view) {
@@ -145,7 +236,7 @@ function setView(view) {
 function startTimers() {
   if (tickTimer) return;
   tickTimer = setInterval(() => {
-    if (digitsEditing) return;
+    if (!state || digitsEditing) return;
     if (runningActivityId(state)) {
       renderTimerDigits();
       renderActivityList();
@@ -153,6 +244,7 @@ function startTimers() {
     }
   }, 250);
   boundaryTimer = setInterval(() => {
+    if (!state) return;
     const before = currentWeekStart();
     reconcile(state, now());
     if (currentWeekStart() !== before) {
@@ -165,12 +257,26 @@ function startTimers() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    reconcile(state, now());
-    resolveSelection(state);
-    render();
-    persist();
+  if (!state) return;
+  if (document.visibilityState === 'hidden') {
+    flushOnLeave();
+    return;
   }
+  reconcile(state, now());
+  resolveSelection(state);
+  persistLocal();
+  render();
+  syncFromCloud().then(() => {
+    if (state) render();
+  });
+});
+
+window.addEventListener('pagehide', flushOnLeave);
+document.addEventListener('freeze', flushOnLeave);
+
+window.addEventListener('online', () => {
+  if (!state || DEV) return;
+  flushCloudPush(() => state).catch(err => showToast(cloudErrorMessage(err), true));
 });
 
 window.addEventListener('storage', e => {
@@ -252,7 +358,7 @@ function applyStoppedAgo(agoSeconds) {
   stoppedTargetId = null;
   closeSheet();
   render();
-  persist();
+  persistDurable();
   showToast(agoSeconds ? `Sessão encerrada há ${formatCompact(agoSeconds)}.` : 'Sessão pausada.');
 }
 
@@ -363,7 +469,7 @@ $('#adjust-confirm')?.addEventListener('click', () => {
   }
   $('#fs-adjust-modal').classList.remove('is-open');
   render();
-  persist();
+  persistDurable();
 });
 
 /* ——— Ações ——— */
@@ -373,7 +479,7 @@ function playActivity(id) {
   if (!id) return;
   togglePlay(state, id);
   render();
-  persist();
+  persistDurable();
 }
 
 $('#btn-play')?.addEventListener('click', () => {
@@ -385,7 +491,7 @@ $('#running-bar-pause')?.addEventListener('click', () => {
   if (!id) return;
   togglePlay(state, id);
   render();
-  persist();
+  persistDurable();
 });
 
 $('#running-bar-select')?.addEventListener('click', () => {
@@ -739,7 +845,7 @@ function endDigitsEdit(commit) {
       renderTimerDigits();
       return;
     }
-    persist();
+    persistDurable();
   }
   renderTimerDigits();
   renderActivityList();
@@ -1093,7 +1199,7 @@ function renderSettings() {
   } else if (subKey === 'data') {
     $('#sub-title').textContent = 'Dados';
     $('#sub-body').innerHTML = `
-      <p class="fs-muted">Exporte regularmente. Os dados ficam apenas neste navegador.</p>
+      <p class="fs-muted">${DEV ? 'Modo simulação: os dados ficam só neste navegador.' : 'Os dados sincronizam com a sua conta Google. Exporte um JSON se quiser uma cópia extra.'}</p>
       <div class="fs-btn-row">
         <button type="button" class="fs-btn-primary" id="btn-export-sub">Exportar JSON</button>
         <button type="button" class="fs-btn-ghost" id="btn-import-sub">Importar JSON</button>
@@ -1102,9 +1208,26 @@ function renderSettings() {
     $('#btn-import-sub')?.addEventListener('click', () => $('#btn-import').click());
   } else if (subKey === 'about') {
     $('#sub-title').textContent = 'Sobre';
-    $('#sub-body').innerHTML = `<p><strong>Foco Semanal</strong> — protótipo funcional</p>
-      <p class="fs-muted">Persistência em <code>${storageKey}</code>. Semana inicia domingo 00:00 (${'America/Sao_Paulo'}).</p>
+    $('#sub-body').innerHTML = `<p><strong>Focus</strong></p>
+      <p class="fs-muted">${DEV ? `Persistência em <code>${storageKey}</code>.` : 'Login com Google e sincronização no Firebase.'} Semana inicia domingo 00:00 (${'America/Sao_Paulo'}).</p>
       ${DEV ? '<p class="fs-dev-tag">Modo simulação — dados isolados</p>' : ''}`;
+  } else if (subKey === 'account') {
+    const user = getCloudUser();
+    $('#sub-title').textContent = 'Conta';
+    $('#sub-body').innerHTML = `
+      <p>${escapeHtml(user?.email || 'Não conectado')}</p>
+      <p class="fs-muted" id="cloud-status">${escapeHtml(cloudStatusText())}</p>
+      <div class="fs-btn-row">
+        <button type="button" class="fs-btn-ghost" id="btn-sign-out">Sair</button>
+      </div>`;
+    $('#btn-sign-out')?.addEventListener('click', async () => {
+      try {
+        await flushCloudPush(() => state);
+      } catch (err) {
+        showToast(cloudErrorMessage(err), true);
+      }
+      await signOutCloud();
+    });
   }
 }
 
@@ -1118,7 +1241,30 @@ function renderDevPanel() {
   if (dc) dc.value = new Date(now()).toISOString().slice(0, 19);
 }
 
+function showLogin(message, { status = false } = {}) {
+  const login = $('#fs-login');
+  const app = $('#fs-app');
+  const err = $('#login-error');
+  const statusEl = $('#login-status');
+  if (app) app.classList.remove('is-visible');
+  if (login) login.hidden = false;
+  if (statusEl) {
+    statusEl.hidden = !status || !message;
+    statusEl.textContent = status ? message || '' : '';
+  }
+  if (err) err.textContent = status ? '' : message || '';
+}
+
+function hideLogin() {
+  const login = $('#fs-login');
+  if (login) login.hidden = true;
+}
+
 function render() {
+  if (!state) return;
+  hideLogin();
+  const accountRow = $('#settings-account-row');
+  if (accountRow) accountRow.hidden = DEV || !getCloudUser();
   renderNav();
   renderTopbar();
   $$('.fs-view').forEach(v => v.classList.remove('is-active'));
@@ -1267,8 +1413,65 @@ if (DEV) {
   });
 }
 
+function startApp() {
+  initState();
+  resolveSelection(state);
+  render();
+  startTimers();
+}
+
+async function bootCloud() {
+  const googleBtn = $('#btn-google');
+  googleBtn?.addEventListener('click', async () => {
+    authError = null;
+    const err = $('#login-error');
+    if (err) err.textContent = '';
+    googleBtn.disabled = true;
+    try {
+      await signInWithGoogle();
+    } catch (e) {
+      authError = e.message || 'Não foi possível entrar.';
+      showLogin(authError);
+    } finally {
+      googleBtn.disabled = false;
+    }
+  });
+
+  try {
+    await prepareAuth();
+  } catch (e) {
+    showLogin(e.message || 'Não foi possível concluir o login.');
+  }
+
+  watchAuth(async (user, message) => {
+    if (!user) {
+      cloudReady = false;
+      state = null;
+      showLogin(message || authError);
+      if (googleBtn) googleBtn.disabled = false;
+      return;
+    }
+    authError = null;
+    if (googleBtn) googleBtn.disabled = true;
+    showLogin('Sincronizando…', { status: true });
+    if (!state) {
+      initState();
+      resolveSelection(state);
+    }
+    await syncFromCloud();
+    cloudReady = true;
+    hideLogin();
+    render();
+    startTimers();
+    if (googleBtn) googleBtn.disabled = false;
+  });
+}
+
 wireNav();
-initState();
-resolveSelection(state);
-render();
-startTimers();
+if (DEV) {
+  hideLogin();
+  startApp();
+} else {
+  showLogin('');
+  bootCloud().catch(err => showLogin(err.message || 'Não foi possível iniciar o login.'));
+}
