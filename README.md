@@ -63,6 +63,8 @@ O service worker mantém os arquivos estáticos em cache. O primeiro login preci
 
 Use **Compartilhar → Adicionar à Tela de Início** no Safari. Dados ainda não sincronizados dependem do armazenamento deste aparelho; limpar os dados do site antes do envio pode removê-los. Firebase Auth, o IndexedDB do app e o cache da PWA são responsabilidades distintas.
 
+O login Google usa `signInWithPopup` em todos os dispositivos, iniciado diretamente pelo botão de login. O redirecionamento entre GitHub Pages e `firebaseapp.com` pode perder o resultado em navegadores que bloqueiam armazenamento de terceiros; por isso não é usado como alternativa automática. Se a janela for bloqueada, permita pop-ups para o site. Não há restrição de uma única sessão autenticada; a sincronização foi projetada para uso em um dispositivo, sem resolução de edições simultâneas entre aparelhos.
+
 ## Simulação e testes
 
 `?dev=1` usa o banco separado `focus-data-dev-v2`, sem envios ao Firestore, com cenários e relógio injetável. Ícones podem ser escolhidos ao criar ou em **⋯ → Editar atividade**.

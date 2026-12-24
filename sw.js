@@ -1,4 +1,4 @@
-const CACHE = 'focus-shell-v4';
+const CACHE = 'focus-shell-v5';
 const SHELL = [
   './',
   './index.html',

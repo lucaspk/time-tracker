@@ -3,8 +3,6 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
   onAuthStateChanged,
   signOut,
   setPersistence,
@@ -163,17 +161,13 @@ async function readDocuments(store, constraints = []) {
   return result;
 }
 
-function preferRedirect() {
-  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-}
-
 function authErrorMessage(error) {
   const code = error?.code || '';
   if (code === 'auth/unauthorized-domain') {
     return 'Este endereço ainda não está autorizado no Firebase.';
   }
   if (code === 'auth/popup-blocked') {
-    return 'O navegador bloqueou a janela de login. Tente de novo.';
+    return 'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo.';
   }
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
     return 'Login cancelado.';
@@ -192,13 +186,6 @@ function authErrorMessage(error) {
 
 export async function prepareAuth() {
   await setPersistence(auth, browserLocalPersistence);
-  try {
-    await getRedirectResult(auth);
-  } catch (error) {
-    const err = new Error(authErrorMessage(error));
-    err.code = error?.code;
-    throw err;
-  }
 }
 
 export async function restoreCloudUser() {
@@ -235,10 +222,9 @@ export async function signInWithGoogle() {
     throw new Error('Sem conexão para entrar.');
   }
   try {
-    if (preferRedirect()) {
-      await signInWithRedirect(auth, provider);
-      return null;
-    }
+    // GitHub Pages and authDomain have different origins. Redirect results depend
+    // on third-party storage, which mobile browsers may block. Open the popup
+    // directly from the login click so the browser keeps the user gesture.
     const result = await signInWithPopup(auth, provider);
     if (!isAllowedUser(result.user)) {
       const rejected = result.user?.email || 'Esta conta Google';
