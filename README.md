@@ -77,7 +77,7 @@ npm run test:browser
 npm run test:rules
 ```
 
-Use Node 22+ e Java 21+ (Java é necessário apenas para os emuladores). As dependências npm e os navegadores são ferramentas de desenvolvimento; o GitHub Pages continua servindo HTML, CSS e JavaScript sem build nem servidor próprio.
+Use Node 22+ e Java 25+ (Java é necessário apenas para os emuladores e é exigido pela versão fixada do Firebase CLI). As dependências npm e os navegadores são ferramentas de desenvolvimento; o GitHub Pages continua servindo HTML, CSS e JavaScript sem build nem servidor próprio.
 
 | Camada | Comando | Regressões cobertas |
 | --- | --- | --- |
