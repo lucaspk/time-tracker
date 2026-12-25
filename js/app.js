@@ -101,6 +101,8 @@ let syncPromise = null;
 let initPromise = null;
 let localSaving = 0;
 let lastRenderedWeek = null;
+let authChecking = true;
+let authGeneration = 0;
 let goalTargetId = null;
 let stoppedTargetId = null;
 
@@ -129,7 +131,7 @@ function renderSyncStatus() {
   const badge = $('#sync-status');
   if (!badge) return;
   badge.hidden = DEV || !state;
-  badge.textContent = persistError ? 'Falha ao salvar neste aparelho' : localSaving ? 'Salvando neste aparelho…' : syncError ? 'Falha ao sincronizar. Dados salvos neste aparelho.' : cloudStatusText();
+  badge.textContent = persistError ? 'Falha ao salvar neste aparelho' : localSaving ? 'Salvando neste aparelho…' : syncError ? 'Falha ao sincronizar. Dados salvos neste aparelho.' : authChecking ? 'Verificando sessão…' : syncPromise ? 'Sincronizando…' : cloudStatusText();
   badge.classList.toggle('is-error', Boolean(persistError || syncError));
 }
 
@@ -181,20 +183,24 @@ function applyLoadedState(next) {
 async function syncFromCloud() {
   if (DEV || !getCloudUser() || !state || isNetworkOffline()) return;
   if (syncPromise) return syncPromise;
+  const uid = getCloudUser().uid;
   syncPromise = (async () => {
     syncError = null;
     try {
       if (!await localWrites) throw new Error('Salve os dados locais antes de sincronizar.');
       await flushCloudPush(() => state);
+      if (!state || getCloudUser()?.uid !== uid) return;
       const revision = stateRevision;
       const remote = await pullCloudState();
       await localWrites;
+      if (!state || getCloudUser()?.uid !== uid) return;
       if (remote && revision === stateRevision) applyLoadedState(remote.state);
       await persistDurable();
       await flushCloudPush(() => state);
     } catch (error) { syncError = error.message; showToast(cloudErrorMessage(error), true); }
     finally { syncPromise = null; renderSyncStatus(); }
   })();
+  renderSyncStatus();
   return syncPromise;
 }
 
@@ -1360,6 +1366,8 @@ function renderDevPanel() {
 }
 
 function showLogin(message, { status = false } = {}) {
+  const startup = $('#fs-startup');
+  if (startup) startup.hidden = true;
   const login = $('#fs-login');
   const app = $('#fs-app');
   const err = $('#login-error');
@@ -1381,6 +1389,8 @@ function showLogin(message, { status = false } = {}) {
 }
 
 function hideLogin() {
+  const startup = $('#fs-startup');
+  if (startup) startup.hidden = true;
   const login = $('#fs-login');
   if (login) login.hidden = true;
 }
@@ -1585,18 +1595,25 @@ async function bootCloud() {
     }
   });
 
-  if (isNetworkOffline() && hasOfflineSession()) await startLocalSession();
-
-  try {
-    await prepareAuth();
-  } catch (e) {
-    if (!(isNetworkOffline() && hasOfflineSession())) {
-      showLogin(e.message || 'Não foi possível concluir o login.');
-    }
+  // A previous allowed session can already use this device's data offline.
+  // Restore it without waiting for auth or the network, also when online.
+  // Register the auth listener after local loading settles so an absent or
+  // rejected session cannot be followed by a late local render reopening it.
+  const startup = await Promise.allSettled([
+    hasOfflineSession() ? startLocalSession() : Promise.resolve(),
+    prepareAuth(),
+  ]);
+  for (const result of startup) {
+    if (result.status !== 'rejected') continue;
+    const message = result.reason?.message || 'Não foi possível iniciar o aplicativo.';
+    if (!state) showLogin(message);
+    else { syncError = message; renderSyncStatus(); }
   }
 
   watchAuth((user, message) => {
+    const generation = ++authGeneration;
     (async () => {
+    authChecking = false;
     if (!user) {
       if (isNetworkOffline() && hasOfflineSession() && !message) {
         await startLocalSession();
@@ -1618,18 +1635,30 @@ async function bootCloud() {
       return;
     }
     const alreadyOpen = Boolean(state) && cloudReady;
-    if (!alreadyOpen) showLogin('Sincronizando…', { status: true });
+    if (!alreadyOpen) {
+      // Only the first login needs an initial remote load. Never show a login
+      // button again while an authenticated session is synchronizing.
+      hideLogin();
+      const startup = $('#fs-startup');
+      if (startup) startup.hidden = false;
+    }
     if (!state) {
       await initState();
+      if (generation !== authGeneration) return;
       resolveSelection(state);
     }
     await syncFromCloud();
+    if (generation !== authGeneration) return;
     cloudReady = true;
     hideLogin();
     render();
     startTimers();
     if (googleBtn) googleBtn.disabled = false;
-    })().catch(error => showLogin(error.message));
+    })().catch(error => {
+      if (generation !== authGeneration) return;
+      if (state && cloudReady) { syncError = error.message; renderSyncStatus(); }
+      else showLogin(error.message);
+    });
   });
 }
 
@@ -1640,13 +1669,6 @@ renderOfflineBanner();
 if (DEV) {
   hideLogin();
   startApp().catch(error => showLogin(error.message));
-} else if (isNetworkOffline() && hasOfflineSession()) {
-  startLocalSession().then(bootCloud).catch(() => {
-    if (!(isNetworkOffline() && hasOfflineSession())) {
-      showLogin('Não foi possível iniciar o login.');
-    }
-  });
 } else {
-  showLogin('');
   bootCloud().catch(err => showLogin(err.message || 'Não foi possível iniciar o login.'));
 }

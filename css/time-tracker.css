@@ -80,6 +80,16 @@ body.fs-root {
 }
 
 /* Auth */
+.fs-startup {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+
+.fs-startup[hidden] {
+  display: none;
+}
+
 .fs-auth {
   min-height: 100dvh;
   display: flex;

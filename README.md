@@ -59,7 +59,7 @@ A restauração aceita JSON v2 completo, verifica referências e totais, oferece
 
 ## PWA e iPhone
 
-O service worker mantém os arquivos estáticos em cache. O primeiro login precisa de internet; uma sessão anterior permite abrir offline. O cronômetro usa horários persistidos e não depende de execução contínua em segundo plano. O cabeçalho mostra gravação local, pendências/erros e confirmação de sincronização.
+O service worker serve os arquivos estáticos diretamente do cache versionado; a instalação de uma nova versão atualiza o conjunto completo. Ao alterar esses arquivos, incremente a versão do cache em `sw.js`. O primeiro login precisa de internet; com uma sessão anterior, a reabertura mostra os dados locais sem esperar pelo Firebase ou pela rede. A sessão é verificada e os dados são sincronizados em segundo plano; uma sessão ausente ou uma conta não autorizada volta para o login. O cronômetro usa horários persistidos e não depende de execução contínua em segundo plano. O cabeçalho mostra gravação local, pendências/erros e confirmação de sincronização.
 
 Use **Compartilhar → Adicionar à Tela de Início** no Safari. Dados ainda não sincronizados dependem do armazenamento deste aparelho; limpar os dados do site antes do envio pode removê-los. Firebase Auth, o IndexedDB do app e o cache da PWA são responsabilidades distintas.
 

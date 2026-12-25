@@ -1,4 +1,4 @@
-const CACHE = 'focus-shell-v5';
+const CACHE = 'focus-shell-v6';
 const SHELL = [
   './',
   './index.html',
@@ -33,10 +33,11 @@ const SHELL = [
   './icons/favicon-32.png',
   './apple-touch-icon.png',
 ];
+const SHELL_URLS = new Set(SHELL.map(path => new URL(path, self.location.href).href));
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE).then(cache => cache.addAll(SHELL.map(path => new Request(path, { cache: 'reload' })))).then(() => self.skipWaiting())
   );
 });
 
@@ -69,6 +70,13 @@ async function networkFirst(request, fallbackUrl) {
   }
 }
 
+// The shell is versioned together. Reopening never waits for the network, and
+// installing the next worker refreshes its complete set of static files.
+async function cacheFirst(request) {
+  const cache = await caches.open(CACHE);
+  return (await cache.match(request)) || networkFirst(request);
+}
+
 async function staleWhileRevalidate(request) {
   const cache = await caches.open(CACHE);
   const cached = await cache.match(request);
@@ -88,8 +96,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (request.mode === 'navigate') {
-    event.respondWith(networkFirst(request, './index.html'));
+  if (request.mode === 'navigate' && url.origin === self.location.origin) {
+    event.respondWith(cacheFirst('./index.html'));
     return;
   }
 
@@ -99,6 +107,12 @@ self.addEventListener('fetch', event => {
   }
 
   if (url.origin === self.location.origin) {
+    const assetUrl = new URL(url);
+    assetUrl.search = '';
+    if (SHELL_URLS.has(assetUrl.href)) {
+      event.respondWith(cacheFirst(assetUrl.href));
+      return;
+    }
     const path = url.pathname;
     if (/\.(?:js|css|json)$/.test(path) || path.endsWith('/')) {
       event.respondWith(networkFirst(request, path.endsWith('/') ? './index.html' : null));
