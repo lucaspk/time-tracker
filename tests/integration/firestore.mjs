@@ -38,4 +38,13 @@ for (const [store, data] of [
 }
 assert.equal((await write('user_states/test-owner', { id: 'test-owner', payload: '{}' })).status, 403);
 assert.equal((await write('users/test-owner/unexpected/reading', activity)).status, 403);
-console.log('PASS: Firestore rules accept every v2 entity, reject unauthorized accounts, invalid goals, negative summaries, extra payload fields and old/unknown paths.');
+// Access restrictions apply to reads and deletes as well as writes.
+const path = `${base}/users/test-owner/activities/reading`;
+assert.equal((await fetch(path, { headers: { authorization: `Bearer ${token()}` } })).status, 200);
+for (const identity of [null, token({ uid: 'other' }), token({ email: 'other@example.com' }), token({ verified: false })]) {
+  const headers = identity ? { authorization: `Bearer ${identity}` } : {};
+  for (const method of ['GET', 'DELETE']) assert.equal((await fetch(path, { method, headers })).status, 403, `${method} must reject unauthorized access`);
+}
+assert.equal((await fetch(path, { method: 'DELETE', headers: { authorization: `Bearer ${token()}` } })).status, 200);
+assert.equal((await fetch(path, { headers: { authorization: `Bearer ${token()}` } })).status, 404);
+console.log('PASS: Firestore rules accept every v2 entity and owner reads/deletes; reject unauthorized reads/writes/deletes, invalid goals, negative summaries, extra payload fields and old/unknown paths.');

@@ -4,9 +4,14 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "test:regressions": "node tests/check-regressions.mjs",
+    "test:browser": "playwright test",
+    "test:browser:ui": "playwright test --ui",
+    "test:all": "npm test && npm run test:regressions && npm run test:browser && npm run test:rules",
     "test:rules": "npx --yes --package firebase-tools@16.0.1 firebase emulators:exec --only firestore,auth --project demo-focus \"node tests/integration/firestore.mjs\""
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "fake-indexeddb": "6.2.4"
   }
 }

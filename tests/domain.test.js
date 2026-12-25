@@ -81,7 +81,7 @@ test('names normalize accents/case/whitespace while activity IDs stay stable', (
   assert.equal(state.activities.find(a => a.id === second).id, second);
 });
 
-test('backup validation detects duplicate IDs, malformed dates and incorrect summaries', () => {
+test('backup validation detects duplicate IDs and incorrect summaries', () => {
   const { state } = reading(); state.weeklyRecords[0].totalSeconds = 100;
   assert.match(validateState(state, { complete: true }), /não confere/);
   state.weeklyRecords[0].totalSeconds = 0; state.activities.push({ ...state.activities[0] });

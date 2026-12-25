@@ -98,6 +98,22 @@ test('failed validation leaves the previous local dataset and upload queue untou
   assert.deepEqual(await pendingBatches(db), pending);
 });
 
+test('a storage failure rolls back both local entities and queued uploads', async () => {
+  const db = key(); const { state, id } = fixture(); await save(db, state);
+  const previous = await loadAll(db); const pending = await pendingBatches(db);
+  setWeeklyGoal(state, id, 18000);
+  const add = IDBObjectStore.prototype.add;
+  IDBObjectStore.prototype.add = function (...args) {
+    // Fail at the upload queue, after entity writes have already been issued.
+    if (this.name === 'outbox') throw new DOMException('Storage is full', 'QuotaExceededError');
+    return add.apply(this, args);
+  };
+  try { await assert.rejects(save(db, state), { name: 'QuotaExceededError' }); }
+  finally { IDBObjectStore.prototype.add = add; }
+  assert.deepEqual(await loadAll(db), previous);
+  assert.deepEqual(await pendingBatches(db), pending);
+});
+
 test('simulation database never queues real cloud writes', async () => {
   await replaceState(STORAGE_KEY_DEV, fixture().state);
   assert.deepEqual(await pendingBatches(STORAGE_KEY_DEV), []);

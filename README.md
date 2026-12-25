@@ -72,10 +72,40 @@ O login Google usa `signInWithPopup` em todos os dispositivos, iniciado diretame
 ```bash
 npm ci
 npm test
+npx playwright install chromium webkit
+npm run test:browser
 npm run test:rules
 ```
 
-Os testes de domínio e IndexedDB rodam em Node. O teste de regras usa o Firebase CLI e Java com os emuladores locais de Firestore/Auth no projeto fictício `demo-focus`, sem acessar produção.
+Use Node 22+ e Java 21+ (Java é necessário apenas para os emuladores). As dependências npm e os navegadores são ferramentas de desenvolvimento; o GitHub Pages continua servindo HTML, CSS e JavaScript sem build nem servidor próprio.
+
+| Camada | Comando | Regressões cobertas |
+| --- | --- | --- |
+| Domínio e IndexedDB | `npm test` | Virada de domingo, metas históricas, ajustes, arquivamento, nomes normalizados, backups, fila atômica, reenvios sem duplicação e respostas remotas antigas |
+| Capacidade de detectar regressões | `npm run test:regressions` | Introduz seis bugs específicos em cópias temporárias e exige que os testes correspondentes falhem por asserção |
+| Navegador | `npm run test:browser` | Criar atividade/ícone, corrigir tempo com segundos, iniciar/pausar/reabrir cronômetro, histórico semanal, login por popup, abertura local antes da autenticação, falha de rede e saída durante sincronização |
+| PWA | Incluído nos testes de navegador | Caminho `/time-tracker/`, service worker real, abertura sem esperar uma rede lenta e reabertura offline com dados locais |
+| Firestore Rules | `npm run test:rules` | Entidades válidas, campos inválidos e leitura/escrita/exclusão negadas para conta errada, usuário anônimo ou e-mail não verificado |
+
+`npm run test:all` executa todas as suítes e os experimentos de regressão. `npm run test:browser:ui` abre o modo interativo do Playwright. Em caso de falha, `npx playwright show-report` abre o relatório com captura da tela e trace.
+
+Os testes de interface rodam em Chromium e WebKit com perfil de iPhone; o cenário de service worker roda em Chromium. Cada teste recebe um contexto novo, com IndexedDB e sessão isolados. O servidor de teste reproduz a hospedagem em uma subpasta e substitui somente serviços externos nos cenários controlados. O teste do login exercita `cloud.js` real com o SDK de autenticação simulado. Não automatiza a tela real de autorização do Google nem substitui uma conferência final na PWA instalada no iPhone.
+
+Os testes de regras usam os emuladores Firestore/Auth no projeto fictício `demo-focus`. Os testes de navegador bloqueiam requisições HTTPS externas. Não é preciso fornecer credenciais ou secrets do Firebase para nenhuma suíte.
+
+O workflow [`.github/workflows/tests.yml`](.github/workflows/tests.yml) executa domínio/persistência, navegador e regras em jobs separados a cada push em `main` e pull request. Falhas de navegador disponibilizam relatório, screenshots e traces na aba **Actions**. A configuração não modifica a publicação do GitHub Pages.
+
+### Como avaliar a qualidade de um teste
+
+- Parta de uma consequência para o usuário: perder tempo, duplicar um ajuste, alterar a meta antiga, perder dados ao fechar ou mostrar login desnecessariamente. Defina o resultado esperado antes de olhar a implementação.
+- Verifique valores e efeitos persistidos, inclusive depois de reabrir. Por exemplo: uma sessão das 23:50 às 00:20 do domingo deve deixar 10 minutos na semana antiga e 20 na nova. O esperado vem do cenário, não de uma segunda chamada ao mesmo cálculo do app.
+- Inclua situações adversas: falha após o servidor já ter gravado, resposta antiga chegando depois de uma edição e armazenamento cheio durante uma transação. Uma promessa rejeitada ou uma função chamada não prova, por si só, que os dados ficaram corretos.
+- Mantenha invariantes: o tempo se conserva entre semanas, só uma sessão fica aberta, reconciliar duas vezes não duplica tempo e uma gravação interrompida não deixa metade dos dados aplicada.
+- Ao corrigir um bug, crie primeiro um cenário que o reproduza e falhe. Depois aplique a correção e mantenha o teste como regressão. Simule serviços externos, preservando o código que está sendo avaliado.
+
+`npm run test:regressions` comprova seis exemplos: perda de tempo na virada, metas antigas sobrescritas, ajuste duplicado, confirmação prematura da fila, resposta antiga sobrescrevendo edição e falta de rollback. O comando primeiro exige que a suíte original passe, altera apenas cópias temporárias e confere a falha do teste correspondente. Erros de sintaxe, importação ou timeout não contam como detecção. Se uma mutação deixar de ser detectada, o comando falha no CI. Refatorações podem exigir atualizar o ponto de alteração do experimento.
+
+Esses experimentos não representam todas as falhas possíveis nem um percentual global de qualidade. Cobertura de linhas pode localizar partes que não foram exercitadas; a decisão sobre quais testes faltam deve continuar baseada nos riscos e comportamentos acima. Os testes que apenas validam o seed são verificações básicas de consistência, complementadas pelos cenários com resultados independentes.
 
 ## Código
 
