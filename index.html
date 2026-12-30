@@ -327,7 +327,7 @@
       <div id="modal-goal" class="fs-modal-goal">
         <p class="fs-modal__note">Meta semanal, opcional.</p>
         <div class="fs-time-fields fs-time-fields--two">
-          <label>Horas<input type="number" id="modal-goal-h" min="0" inputmode="numeric" value="0" /></label>
+          <label>Horas<input type="number" id="modal-goal-h" min="0" max="167" inputmode="numeric" value="0" /></label>
           <label>Min<input type="number" id="modal-goal-m" min="0" max="59" inputmode="numeric" value="0" /></label>
         </div>
       </div>
@@ -344,7 +344,7 @@
       <h3 id="goal-title">Meta semanal</h3>
       <p class="fs-modal__note">Opcional. A linha mostra o progresso desta atividade na semana.</p>
       <div class="fs-time-fields fs-time-fields--two">
-        <label>Horas<input type="number" id="goal-h" min="0" inputmode="numeric" value="0" /></label>
+        <label>Horas<input type="number" id="goal-h" min="0" max="167" inputmode="numeric" value="0" /></label>
         <label>Min<input type="number" id="goal-m" min="0" max="59" inputmode="numeric" value="0" /></label>
       </div>
       <p class="fs-field-error" id="goal-error" role="alert"></p>
@@ -362,7 +362,7 @@
       <h3 id="adjust-title">Ajustar tempo</h3>
       <p class="fs-modal__note">Total da semana</p>
       <div class="fs-adjust-clock">
-        <label>Horas<input type="number" id="adjust-h" min="0" inputmode="numeric" value="0" /></label>
+        <label>Horas<input type="number" id="adjust-h" min="0" max="167" inputmode="numeric" value="0" /></label>
         <span class="fs-adjust-clock__sep" aria-hidden="true">:</span>
         <label>Minutos<input type="number" id="adjust-m" min="0" max="59" inputmode="numeric" value="0" /></label>
         <span class="fs-adjust-clock__sep" aria-hidden="true">:</span>

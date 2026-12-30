@@ -1,0 +1,4 @@
+- Sempre que encontrar um problema, crie um teste que o reproduz e só depois implemente o fix.
+- Ao final, faz commit e push.
+- Use TDD de forma estrita.
+- Testes devem focar em testar comportamentos para encontrar bugs e não apenas executar linhas.

@@ -400,6 +400,10 @@ $('#fs-goal-modal')?.addEventListener('click', e => {
 $('#goal-save')?.addEventListener('click', () => {
   if (!goalTargetId) return;
   const seconds = parseHmsInput($('#goal-h').value, $('#goal-m').value, 0);
+  if (seconds === null) {
+    $('#goal-error').textContent = 'Informe horas de 0 a 167 e minutos de 00 a 59, sem decimais.';
+    return;
+  }
   const result = setWeeklyGoal(state, goalTargetId, seconds);
   if (!result.ok) {
     $('#goal-error').textContent = result.error;
@@ -422,6 +426,10 @@ $('#modal-create')?.addEventListener('click', () => {
   let result;
   if (modalMode === 'create') {
     const goal = parseHmsInput($('#modal-goal-h')?.value, $('#modal-goal-m')?.value, 0);
+    if (goal === null) {
+      $('#modal-error').textContent = 'Informe horas de 0 a 167 e minutos de 00 a 59, sem decimais.';
+      return;
+    }
     result = createActivity(state, name, goal);
   } else if (modalMode === 'rename') result = renameActivity(state, modalTargetId, name);
   else return;
@@ -465,7 +473,7 @@ function updateAdjustPreview() {
   const rec = state.weeklyRecords.find(r => r.id === adjustRecordId);
   if (!rec) return;
   const next = readAdjustTotal();
-  $('#adjust-error').textContent = next < 0 ? 'O total ficaria negativo.' : '';
+  $('#adjust-error').textContent = next === null ? 'Informe horas de 0 a 167 e minutos e segundos de 00 a 59, sem decimais.' : '';
 }
 
 ['adjust-h', 'adjust-m', 'adjust-s'].forEach(id => {
@@ -473,7 +481,17 @@ function updateAdjustPreview() {
 });
 $$('#fs-adjust-modal [data-adjust-delta]').forEach(btn => {
   btn.addEventListener('click', () => {
-    fillAdjustFields(Math.max(0, readAdjustTotal() + Number(btn.dataset.adjustDelta)));
+    const total = readAdjustTotal();
+    if (total === null) {
+      updateAdjustPreview();
+      return;
+    }
+    const next = Math.max(0, total + Number(btn.dataset.adjustDelta));
+    if (next >= 168 * 3600) {
+      $('#adjust-error').textContent = 'O máximo permitido é 167h 59min 59s.';
+      return;
+    }
+    fillAdjustFields(next);
     updateAdjustPreview();
   });
 });
@@ -484,6 +502,10 @@ $('#adjust-confirm')?.addEventListener('click', () => {
   if (!rec) return;
   const current = weeklyTotalSeconds(state, rec.id);
   const next = readAdjustTotal();
+  if (next === null) {
+    updateAdjustPreview();
+    return;
+  }
   const delta = next - current;
   if (!delta) {
     $('#fs-adjust-modal').classList.remove('is-open');

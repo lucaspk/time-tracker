@@ -35,10 +35,12 @@ export function splitHms(totalSeconds) {
 }
 
 export function parseHmsInput(h, m, sec) {
-  const hi = Math.max(0, parseInt(h, 10) || 0);
-  const mi = Math.max(0, parseInt(m, 10) || 0);
-  const si = Math.max(0, parseInt(sec, 10) || 0);
-  return hi * 3600 + mi * 60 + si;
+  const fields = [h, m, sec].map(value => String(value ?? ''));
+  if (!/^\d*$/.test(fields[0]) || !fields.slice(1).every(value => /^(?:[0-5]?\d)?$/.test(value))) return null;
+  const [hi, mi, si] = fields.map(Number);
+  if (hi > 167) return null;
+  const total = hi * 3600 + mi * 60 + si;
+  return Number.isSafeInteger(total) ? total : null;
 }
 
 /** Interpreta "HH:MM:SS", "MM:SS" ou "H:M:S" (horas podem passar de 24). */
