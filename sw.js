@@ -1,4 +1,4 @@
-const CACHE = 'focus-shell-v7';
+const CACHE = 'focus-shell-v8';
 const SHELL = [
   './',
   './index.html',
@@ -7,6 +7,12 @@ const SHELL = [
   './css/time-tracker.css',
   './css/focus-ui.css',
   './js/app.js',
+  './js/ui/dom.js',
+  './js/ui/modals.js',
+  './js/ui/activity-actions.js',
+  './js/ui/history.js',
+  './js/ui/timer-view.js',
+  './js/ui/settings.js',
   './js/pwa.js',
   './js/cloud.js',
   './js/storage.js',

@@ -83,7 +83,7 @@ Use Node 22+ e Java 25+ (Java é necessário apenas para os emuladores e é exig
 | --- | --- | --- |
 | Domínio e IndexedDB | `npm test` | Virada de domingo, metas históricas, ajustes, arquivamento, nomes normalizados, backups, fila atômica, reenvios sem duplicação e respostas remotas antigas |
 | Capacidade de detectar regressões | `npm run test:regressions` | Introduz seis bugs específicos em cópias temporárias e exige que os testes correspondentes falhem por asserção |
-| Navegador | `npm run test:browser` | Criar atividade/ícone, corrigir tempo com segundos, iniciar/pausar/reabrir cronômetro, histórico semanal, login por popup, abertura local antes da autenticação, falha de rede e saída durante sincronização |
+| Navegador | `npm run test:browser` | Criar/editar/cancelar atividade e ícone, validar tempo e metas, iniciar/pausar/trocar/reabrir cronômetro, encerrar retroativamente, modo foco, filtros e edição do histórico semanal, tema, arquivar/reativar, exportar/restaurar backup, login e abertura local |
 | PWA | Incluído nos testes de navegador | Caminho `/time-tracker/`, service worker real, abertura sem esperar uma rede lenta e reabertura offline com dados locais |
 | Firestore Rules | `npm run test:rules` | Entidades válidas, campos inválidos e leitura/escrita/exclusão negadas para conta errada, usuário anônimo ou e-mail não verificado |
 
@@ -109,7 +109,13 @@ Esses experimentos não representam todas as falhas possíveis nem um percentual
 
 ## Código
 
-- `js/app.js`: interface, inicialização, navegação e eventos do ciclo da página.
+- `js/app.js`: coordenação do estado, persistência, sincronização, autenticação, inicialização e ciclo da página.
+- `js/ui/timer-view.js`: mostrador, anel, lista de atividades, barra de execução e modo foco.
+- `js/ui/activity-actions.js`: seleção, início/pausa, menu de ações e atalhos de fechamento.
+- `js/ui/modals.js`: criação/edição de atividade, ícones, metas e ajuste de tempo.
+- `js/ui/history.js`: navegação semanal, filtros, gráfico, progresso e painéis de seleção.
+- `js/ui/settings.js`: ajustes, tema, arquivamento, conta e exportação/importação.
+- `js/ui/dom.js`: seletores, escape de HTML e ícones de controles compartilhados.
 - `js/model.js`: formato v2, normalização, metas históricas e validação.
 - `js/timer.js`, `js/reconcile.js`, `js/weeks.js`: cronômetro e calendário.
 - `js/storage.js`: entidades IndexedDB, carregamento por janela, fila e backups.
@@ -117,3 +123,5 @@ Esses experimentos não representam todas as falhas possíveis nem um percentual
 - `js/cloud.js`: autenticação, consultas e adaptação para o SDK web do Firebase.
 - `js/vendor/firebase/`: SDK local, incluído no cache da PWA.
 - `prototype.md` e `especificacao.md`: referências anteriores; decisões atuais desta versão estão neste README.
+
+Os módulos de UI são inicializados uma vez pelo coordenador e recebem callbacks explícitos. `getState()` consulta o estado atual a cada interação, inclusive após uma sincronização ou restauração substituir o objeto. As gravações continuam passando pelo coordenador; os módulos de UI não mantêm cópias do estado nem importam o `app.js`. Ao adicionar um módulo estático, inclua-o também no shell versionado de `sw.js` para preservar a abertura offline.
